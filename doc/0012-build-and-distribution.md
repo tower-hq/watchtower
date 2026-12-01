@@ -42,7 +42,7 @@ glibc, so a binary built on the development machine may fail on the target with
   normal (not draft, not pre-release) GitHub release with two assets under stable names
   (Linux only for now; macOS builds from source, [0049](0049-supported-platforms.md)):
   - `tower-x86_64-linux-musl`, the binary, so
-    `https://github.com/ruslan1us/watchtower/releases/latest/download/tower-x86_64-linux-musl`
+    `https://github.com/tower-hq/watchtower/releases/latest/download/tower-x86_64-linux-musl`
     always fetches the newest release;
   - `tower-x86_64-linux-musl.sha256`, the `sha256sum` line for that file name.
 

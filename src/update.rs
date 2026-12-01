@@ -64,24 +64,23 @@ pub const PINNED_KEYS: &[&str] = &[
 /// answers it with a redirect to `<RELEASE_TAG_PREFIX><tag>`, or to
 /// [`RELEASES_PAGE`] while the repository has no release. Unlike the REST
 /// API it is not subject to the 60-requests-per-hour limit per address.
-pub const LATEST_PAGE: &str = "https://github.com/ruslan1us/watchtower/releases/latest";
+pub const LATEST_PAGE: &str = "https://github.com/tower-hq/watchtower/releases/latest";
 
 /// What [`LATEST_PAGE`] redirects to, followed by the tag.
-pub const RELEASE_TAG_PREFIX: &str = "https://github.com/ruslan1us/watchtower/releases/tag/";
+pub const RELEASE_TAG_PREFIX: &str = "https://github.com/tower-hq/watchtower/releases/tag/";
 
 /// Where [`LATEST_PAGE`] redirects while there is no release.
-pub const RELEASES_PAGE: &str = "https://github.com/ruslan1us/watchtower/releases";
+pub const RELEASES_PAGE: &str = "https://github.com/tower-hq/watchtower/releases";
 
 /// The GitHub API endpoint for the newest (non-draft, non-pre-release)
 /// release: the fallback when [`LATEST_PAGE`] gives no answer.
-pub const LATEST_API: &str = "https://api.github.com/repos/ruslan1us/watchtower/releases/latest";
+pub const LATEST_API: &str = "https://api.github.com/repos/tower-hq/watchtower/releases/latest";
 
 /// Versioned downloads live under `<DOWNLOAD_BASE>/vX.Y.Z/<asset>`.
-pub const DOWNLOAD_BASE: &str = "https://github.com/ruslan1us/watchtower/releases/download";
+pub const DOWNLOAD_BASE: &str = "https://github.com/tower-hq/watchtower/releases/download";
 
 /// The stable URLs of the newest release's files are `<LATEST_DOWNLOAD>/<asset>`.
-pub const LATEST_DOWNLOAD: &str =
-    "https://github.com/ruslan1us/watchtower/releases/latest/download";
+pub const LATEST_DOWNLOAD: &str = "https://github.com/tower-hq/watchtower/releases/latest/download";
 
 /// Exit code of `tower update --check` when a newer release exists.
 pub const EXIT_UPDATE_AVAILABLE: u8 = 10;

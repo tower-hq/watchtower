@@ -587,7 +587,7 @@ fn the_welcome_step_says_what_it_found() {
     let shown = screen(&mut app, 80, 24).join("\n");
     assert!(shown.contains("checking…"), "{shown}");
     assert!(shown.contains("looking…"), "{shown}");
-    assert!(shown.contains("github.com/ruslan1us/watchtower"), "{shown}");
+    assert!(shown.contains("github.com/tower-hq/watchtower"), "{shown}");
     app.claude_version_found(Ok("2.1.316".to_owned()));
     assert_eq!(state(&app).claude, ClaudeProbe::Found("2.1.316".to_owned()));
     let shown = screen(&mut app, 80, 24).join("\n");

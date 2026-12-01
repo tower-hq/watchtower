@@ -25,7 +25,7 @@ use crate::settings::{FolderInfo, Mode, NoticeKind, SettingsWindow, shown_value}
 use crate::welcome::{ClaudeProbe, MIN_SIZE, OPTION_KEYS, Origin, Step, Welcome};
 
 /// Where the guide for more accounts is.
-const ACCOUNTS_GUIDE: &str = "the Configuration guide at github.com/ruslan1us/watchtower";
+const ACCOUNTS_GUIDE: &str = "the Configuration guide at github.com/tower-hq/watchtower";
 
 /// The first start's words on what tower is.
 const INTRO: &str = "Tower keeps your Claude Code background sessions on one screen: what needs \

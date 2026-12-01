@@ -1,8 +1,8 @@
 # Watchtower
 
-[![CI](https://github.com/ruslan1us/watchtower/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ruslan1us/watchtower/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/ruslan1us/watchtower)](https://github.com/ruslan1us/watchtower/releases/latest)
-[![License: MIT](https://img.shields.io/github/license/ruslan1us/watchtower)](LICENSE)
+[![CI](https://github.com/tower-hq/watchtower/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tower-hq/watchtower/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/tower-hq/watchtower)](https://github.com/tower-hq/watchtower/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/tower-hq/watchtower)](LICENSE)
 
 When you run many Claude Code sessions at once, it gets hard to see which one is done, which one is stuck and which one is waiting for you. Watchtower (`tower`) shows them all on one screen.
 
@@ -40,14 +40,14 @@ Tower is a list on top of Claude Code's own background sessions. It starts, open
 
 ```sh
 asset=tower-$(uname -m)-linux-musl
-mkdir -p ~/.local/bin && curl -fLo ~/.local/bin/tower "https://github.com/ruslan1us/watchtower/releases/latest/download/$asset" && chmod +x ~/.local/bin/tower
+mkdir -p ~/.local/bin && curl -fLo ~/.local/bin/tower "https://github.com/tower-hq/watchtower/releases/latest/download/$asset" && chmod +x ~/.local/bin/tower
 ```
 
 On macOS:
 
 ```sh
 asset=tower-$(uname -m)-macos
-mkdir -p ~/.local/bin && curl -fLo ~/.local/bin/tower.new "https://github.com/ruslan1us/watchtower/releases/latest/download/$asset" && chmod +x ~/.local/bin/tower.new && mv -f ~/.local/bin/tower.new ~/.local/bin/tower
+mkdir -p ~/.local/bin && curl -fLo ~/.local/bin/tower.new "https://github.com/tower-hq/watchtower/releases/latest/download/$asset" && chmod +x ~/.local/bin/tower.new && mv -f ~/.local/bin/tower.new ~/.local/bin/tower
 ```
 
 `~/.local/bin` isn't on `PATH` by default there: see [Getting started](doc/guide/getting-started.md#macos).

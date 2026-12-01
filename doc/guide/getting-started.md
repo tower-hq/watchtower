@@ -22,7 +22,7 @@ see [macOS](#macos).
 ```sh
 mkdir -p ~/.local/bin
 asset=tower-$(uname -m)-linux-musl
-curl -fLo ~/.local/bin/tower "https://github.com/ruslan1us/watchtower/releases/latest/download/$asset" && chmod +x ~/.local/bin/tower
+curl -fLo ~/.local/bin/tower "https://github.com/tower-hq/watchtower/releases/latest/download/$asset" && chmod +x ~/.local/bin/tower
 ```
 
 When installing as root you may prefer `/usr/local/bin/tower`.
@@ -36,7 +36,7 @@ their signature, verify, then install. This is for Linux; [macOS](#macos) has it
 ```sh
 cd "$(mktemp -d)"
 asset=tower-$(uname -m)-linux-musl
-base=https://github.com/ruslan1us/watchtower/releases/latest/download
+base=https://github.com/tower-hq/watchtower/releases/latest/download
 curl -fL -O "$base/$asset" -O "$base/SHA256SUMS" -O "$base/SHA256SUMS.minisig"
 minisign -Vm SHA256SUMS -P RWS+zpUTdXjkNWD8/tze42z4CklcBNrRULoQXW9fHK6713A3Akbzja1G
 grep " $asset\$" SHA256SUMS | sha256sum -c - && install -m 755 "$asset" ~/.local/bin/tower
@@ -131,7 +131,7 @@ itself asks for macOS 13 or newer. `uname -m` picks yours:
 ```sh
 mkdir -p ~/.local/bin
 asset=tower-$(uname -m)-macos
-curl -fLo ~/.local/bin/tower.new "https://github.com/ruslan1us/watchtower/releases/latest/download/$asset" && chmod +x ~/.local/bin/tower.new && mv -f ~/.local/bin/tower.new ~/.local/bin/tower
+curl -fLo ~/.local/bin/tower.new "https://github.com/tower-hq/watchtower/releases/latest/download/$asset" && chmod +x ~/.local/bin/tower.new && mv -f ~/.local/bin/tower.new ~/.local/bin/tower
 ```
 
 `~/.local/bin` isn't on `PATH` by default on macOS. For zsh, the default shell, add it and open a
@@ -163,7 +163,7 @@ because macOS may not have `sha256sum`:
 ```sh
 cd "$(mktemp -d)"
 asset=tower-$(uname -m)-macos
-base=https://github.com/ruslan1us/watchtower/releases/latest/download
+base=https://github.com/tower-hq/watchtower/releases/latest/download
 curl -fL -O "$base/$asset" -O "$base/SHA256SUMS" -O "$base/SHA256SUMS.minisig"
 minisign -Vm SHA256SUMS -P RWS+zpUTdXjkNWD8/tze42z4CklcBNrRULoQXW9fHK6713A3Akbzja1G
 grep " $asset\$" SHA256SUMS | shasum -a 256 -c - && rm -f ~/.local/bin/tower && install -m 755 "$asset" ~/.local/bin/tower
@@ -173,7 +173,7 @@ grep " $asset\$" SHA256SUMS | shasum -a 256 -c - && rm -f ~/.local/bin/tower && 
 (`xcode-select --install`) and Rust ([rustup](https://rustup.rs)):
 
 ```sh
-git clone https://github.com/ruslan1us/watchtower
+git clone https://github.com/tower-hq/watchtower
 cd watchtower
 cargo build --release
 mkdir -p ~/.local/bin

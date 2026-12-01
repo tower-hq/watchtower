@@ -145,7 +145,7 @@ if [ -n "$out" ]; then cp "$f" "$out"; else cat "$f"; fi
     /// with a checksum file that matches it (or `sum` when given).
     fn serve_release(&self, tag: &str, prints: &str, sum: Option<&str>) -> Vec<u8> {
         let binary = format!("#!/bin/sh\necho '{prints}'\n").into_bytes();
-        let base = format!("https://github.com/ruslan1us/watchtower/releases/download/{tag}");
+        let base = format!("https://github.com/tower-hq/watchtower/releases/download/{tag}");
         self.serve(&format!("{base}/{ASSET}"), &binary);
         let hash = sum.map_or_else(|| sha256_hex(&binary), str::to_owned);
         self.serve(
@@ -242,7 +242,7 @@ fn run(updater: &Updater, target: &Path, request: &Request) -> (Result<Outcome, 
     (result, String::from_utf8(out).unwrap())
 }
 
-const RELEASE_BASE: &str = "https://github.com/ruslan1us/watchtower/releases/download";
+const RELEASE_BASE: &str = "https://github.com/tower-hq/watchtower/releases/download";
 
 /// The latest release, on the old unsigned way.
 fn unsigned() -> Request {
@@ -469,6 +469,11 @@ fn check_network_error_and_bad_answer() {
 #[test]
 fn latest_redirect_is_parsed_strictly() {
     let ok = |url: &str| parse_latest_redirect(url);
+    // The repository's address since it moved to the organization.
+    assert_eq!(
+        ok("https://github.com/tower-hq/watchtower/releases/tag/v0.7.1"),
+        Ok(v("0.7.1"))
+    );
     assert_eq!(ok(&format!("{RELEASE_TAG_PREFIX}v0.3.1")), Ok(v("0.3.1")));
     assert_eq!(ok(&format!("{RELEASE_TAG_PREFIX}v0.3.1\n")), Ok(v("0.3.1")));
     assert_eq!(
@@ -484,13 +489,15 @@ fn latest_redirect_is_parsed_strictly() {
     let err = ok("").unwrap_err();
     assert!(err.contains("did not redirect to a release"), "{err}");
 
-    // Another repository, scheme or host, or a near miss of the prefix.
+    // Another repository, scheme or host, or a near miss of the prefix. The
+    // owner before the move counts as another owner too: GitHub sends the old
+    // address's latest page to the current one's, never straight to a tag.
     for url in [
         "https://github.com/someone/watchtower/releases/tag/v0.3.1",
-        "http://github.com/ruslan1us/watchtower/releases/tag/v0.3.1",
-        "https://github.com.example/ruslan1us/watchtower/releases/tag/v0.3.1",
-        "https://github.com/ruslan1us/watchtower/releases/tags/v0.3.1",
-        "https://github.com/ruslan1us/watchtower-x/releases/tag/v0.3.1",
+        "http://github.com/tower-hq/watchtower/releases/tag/v0.3.1",
+        "https://github.com.example/tower-hq/watchtower/releases/tag/v0.3.1",
+        "https://github.com/tower-hq/watchtower/releases/tags/v0.3.1",
+        "https://github.com/tower-hq/watchtower-x/releases/tag/v0.3.1",
         "https://github.com/login",
     ] {
         let err = ok(url).unwrap_err();
@@ -2270,7 +2277,7 @@ fn the_missing_curl_message_does_not_suggest_curl() {
         err,
         "cannot look up the latest release: `curl` is not installed or not on PATH; install it \
          and run this again, or download \
-         https://github.com/ruslan1us/watchtower/releases/latest/download/tower-aarch64-linux-musl \
+         https://github.com/tower-hq/watchtower/releases/latest/download/tower-aarch64-linux-musl \
          some other way, save it as ~/.local/bin/tower and `chmod +x` it"
     );
 

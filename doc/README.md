@@ -53,7 +53,7 @@ How to install and use tower is in [`guide/`](guide/getting-started.md), linked 
 | 0023 | [Self-update command](0023-self-update.md) | Accepted (release lookup amended by 0026; macOS refused, `--check` too, by 0049; signature check, `--allow-unsigned`, aarch64 and the missing-`curl` message by 0050; macOS updates by 0051) |
 | 0024 | [Settings window](0024-settings-window.md) | Accepted (logs-follow row added by 0031; empty hand-off prompt by 0033; colour-depth row by 0038; detail-panel values wrap inside a padding column, 2026-10-21; usage rows by 0043; `workspace` among the styles, `card size` and `gap between cards` by 0045; the pick list scrolls with the cursor near its middle by 0046; the `terminal tab title` row by 0047; the welcome window on top of it by 0048) |
 | 0025 | [The session terminal's real size for the logs replay](0025-session-terminal-size-for-logs.md) | Accepted (Linux's form of the read by 0049) |
-| 0026 | [Latest release from the web redirect, the API as fallback](0026-latest-release-from-the-web-redirect.md) | Accepted |
+| 0026 | [Latest release from the web redirect, the API as fallback](0026-latest-release-from-the-web-redirect.md) | Accepted (the repository's move noted 2026-12-01) |
 | 0027 | [Rename a session](0027-rename-sessions.md) | Accepted (in the workspace's pane by 0045) |
 | 0028 | [Scrolling the logs panel](0028-scrolling-the-logs-panel.md) | Accepted (paused panel amended by 0030; title name shortened before it goes, 2026-10-21; mouse capture in the workspace style by 0045) |
 | 0029 | [Tracking the subagents of sessions tower starts](0029-tracking-subagents.md) | Accepted (continued subagents and the `stopped_agents` field amended by 0035; `R` gets `--settings` by 0039) |

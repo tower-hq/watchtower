@@ -28,7 +28,7 @@ through the `claude` CLI and local files ([0001](0001-thin-wrapper-over-claude-c
   directly, with no shell. `-q` comes first so a `~/.curlrc` cannot weaken the options.
   Without `curl` on `PATH` the error shows the manual install command from the README.
 - **Which release.** The latest version is `tag_name` from
-  `https://api.github.com/repos/ruslan1us/watchtower/releases/latest`, compared semver-style
+  `https://api.github.com/repos/tower-hq/watchtower/releases/latest`, compared semver-style
   with the running version. The binary and its checksum are then fetched from the
   versioned URLs `releases/download/vX.Y.Z/tower-x86_64-linux-musl[.sha256]`, so both come
   from the same release even if a new one is published meanwhile.
