@@ -167,32 +167,7 @@ pub fn plan(
             )
         });
     }
-    let known = m.owner.account().and_then(|n| config.account(n));
-    let (owner, owner_known) = match (known, account) {
-        (Some(owner), None) => (owner, true),
-        (Some(owner), Some(given)) if given.name == owner.name => (owner, true),
-        (Some(owner), Some(given)) => {
-            return Err(format!(
-                "{name} belongs to {}, not {}; `tower wake` runs only the owner's command and \
-                 never moves a session to another account (the hand-off `a` in tower does)",
-                owner.name, given.name
-            ));
-        }
-        (None, None) => {
-            return Err(format!(
-                "{name}'s account is unknown (?); pass `--account <name>` if you know which \
-                 account it belongs to, or attach once from tower (Enter) so tower learns it"
-            ));
-        }
-        (None, Some(_)) if handoff::owner_must_be_known(config) => {
-            return Err(format!(
-                "{name}'s account is unknown (?) and the accounts are in different groups; \
-                 attach once from tower (Enter) so tower learns its account (or set \
-                 allow_cross_group_handoff = true)"
-            ));
-        }
-        (None, Some(given)) => (given, false),
-    };
+    let (owner, owner_known) = owner(config, m, account, "`tower wake`")?;
     Ok(WakePlan {
         request: WakeRequest {
             id,
@@ -204,6 +179,43 @@ pub fn plan(
         },
         owner_known,
     })
+}
+
+/// The account whose command works on `m`, and whether it is the known
+/// owner (doc/0044): the owner's; an `account` that differs from a known
+/// owner is refused, since `command` never moves a session to another
+/// account (the hand-off does, doc/0004); an unknown owner (`?`) is refused
+/// unless `account` is given, and then also while the accounts span groups
+/// without `allow_cross_group_handoff` (doc/0018). `command` names the tower
+/// command in the refusal, e.g. `` `tower wake` ``. Shared by `tower wake`
+/// and `tower open` (doc/0053).
+pub fn owner<'a>(
+    config: &'a Config,
+    m: &MergedSession,
+    account: Option<&'a Account>,
+    command: &str,
+) -> Result<(&'a Account, bool), String> {
+    let name = m.session.display_name();
+    let known = m.owner.account().and_then(|n| config.account(n));
+    match (known, account) {
+        (Some(owner), None) => Ok((owner, true)),
+        (Some(owner), Some(given)) if given.name == owner.name => Ok((owner, true)),
+        (Some(owner), Some(given)) => Err(format!(
+            "{name} belongs to {}, not {}; {command} runs only the owner's command and \
+             never moves a session to another account (the hand-off `a` in tower does)",
+            owner.name, given.name
+        )),
+        (None, None) => Err(format!(
+            "{name}'s account is unknown (?); pass `--account <name>` if you know which \
+             account it belongs to, or attach once from tower (Enter) so tower learns it"
+        )),
+        (None, Some(_)) if handoff::owner_must_be_known(config) => Err(format!(
+            "{name}'s account is unknown (?) and the accounts are in different groups; \
+             attach once from tower (Enter) so tower learns its account (or set \
+             allow_cross_group_handoff = true)"
+        )),
+        (None, Some(given)) => Ok((given, false)),
+    }
 }
 
 /// A wake that kept the session's id.

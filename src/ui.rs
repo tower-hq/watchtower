@@ -267,6 +267,19 @@ fn draw_screen_and_windows(frame: &mut Frame, app: &mut App, now: Instant, now_m
         draw_windows(frame, app);
         return;
     }
+    // `tower open --solo` (doc/0053): its pane alone, whatever the style. Too
+    // small, the pane keeps its last place and size, so its session goes on.
+    if app.solo() {
+        let small = !workspace::solo_fits(area);
+        app.set_solo_small(small);
+        if small {
+            workspace::draw_solo_small(frame, app);
+        } else {
+            workspace::draw_solo(frame, app, now, now_ms);
+        }
+        draw_windows(frame, app);
+        return;
+    }
     // The workspace sets it again when it draws the pane (doc/0045).
     app.set_pane_rect(None);
     if app.color

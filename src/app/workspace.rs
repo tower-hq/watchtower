@@ -686,6 +686,14 @@ impl App {
             self.pane.client = None;
             self.pane.focus = PaneFocus::List;
             self.pane.failed = Some(error.to_owned());
+            if self.solo() {
+                // No dashboard to fall back to (doc/0053).
+                self.solo_leave(
+                    format!("cannot start a terminal ({error})"),
+                    super::open::SOLO_EXIT_FAILED,
+                );
+                return;
+            }
             self.set_message(
                 format!("the workspace cannot start a terminal ({error}); using the dashboard"),
                 Severity::Error,
@@ -744,6 +752,16 @@ impl App {
                 format!("the terminal of {name} was ended by a signal"),
                 Severity::Error,
             ),
+        }
+        if self.solo() {
+            // The session went away, or its terminal ended: so does tower
+            // (doc/0053).
+            let why = match code {
+                Some(0) => format!("the terminal of {name} ended"),
+                Some(code) => format!("the terminal of {name} exited with code {code}"),
+                None => format!("the terminal of {name} was ended by a signal"),
+            };
+            self.solo_leave(why, 0);
         }
         if code != Some(0)
             && let Some(screen) = client.screen
@@ -931,7 +949,7 @@ impl App {
 
     /// Selects the row with session key `key`, opening its group if it is
     /// folded and clearing a filter that hides it.
-    fn pane_select_row(&mut self, key: &str) {
+    pub(super) fn pane_select_row(&mut self, key: &str) {
         self.pane.home = false;
         self.pane.chosen = true;
         let shown = self
@@ -949,6 +967,19 @@ impl App {
             self.selected_key = Some(Selected::Row(key.to_owned()));
             self.rebuild_view(Keep::Same);
         }
+    }
+
+    /// `tower open` on a running row whose owner is known, while the pane is
+    /// drawn: selected, attached and given the keys, as `Enter` on it does
+    /// (doc/0053).
+    pub(super) fn pane_open_session(&mut self, key: &str, request: &AttachRequest) -> Vec<Effect> {
+        self.pane_open_row(key, request, Instant::now())
+    }
+
+    /// The checked attach about to start for `id` is the one `Enter` asks for
+    /// on the selected row: it opens in the pane unless the selection moves.
+    pub(super) fn pane_mark_wake(&mut self, id: &str) {
+        self.pane.wake = Some(id.to_owned());
     }
 
     /// Opens the session waiting to be listed, once it is and no window or
@@ -1276,6 +1307,10 @@ impl App {
     pub(super) fn pane_key(&mut self, key: KeyEvent) -> Vec<Effect> {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         match key.code {
+            // Back to the list, which `--solo` has not: tower ends (doc/0053).
+            KeyCode::Char('z' | 'Z') if ctrl && self.solo() => return self.solo_quit(),
+            KeyCode::F(12) if self.solo() => return self.solo_quit(),
+            KeyCode::F(2) if self.solo() => return Vec::new(),
             KeyCode::Char('z' | 'Z') if ctrl => return self.pane_focus_list(Instant::now()),
             KeyCode::F(12) => return self.pane_focus_list(Instant::now()),
             KeyCode::F(2) => {
@@ -1557,6 +1592,10 @@ impl App {
         let Some(rect) = self.pane.rect.filter(|_| self.pane_active()) else {
             return Vec::new();
         };
+        // `--solo` too small for its pane draws none (doc/0053).
+        if self.solo_small() {
+            return Vec::new();
+        }
         if self.window_open() {
             self.pane.gesture = false;
             self.pane_clear_selection();
@@ -1567,7 +1606,8 @@ impl App {
         let mut effects = Vec::new();
         if matches!(mouse.kind, MouseEventKind::Down(_)) {
             // Zoomed, the footer's row is all there is outside: it takes nothing.
-            if !inside && self.pane.zoom {
+            // The same in `--solo` (doc/0053).
+            if !inside && (self.pane.zoom || self.solo()) {
                 return effects;
             }
             if !inside {

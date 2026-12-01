@@ -110,6 +110,26 @@ impl CommandLine {
     }
 }
 
+/// Whether `program` can be started: a path (it has a `/`) must be an
+/// executable file; a bare name must be one in a folder of `path` (the
+/// value of `PATH`), as `execvp` looks it up. `tower open` checks each
+/// account's command with it before anything is drawn (doc/0053).
+pub fn program_found(program: &str, path: Option<&std::ffi::OsStr>) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let runnable = |p: &Path| {
+        std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    };
+    if program.contains('/') {
+        return runnable(Path::new(program));
+    }
+    let Some(path) = path else {
+        return false;
+    };
+    std::env::split_paths(path)
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .any(|dir| runnable(&dir.join(program)))
+}
+
 /// The variable that selects Claude Code's config dir, i.e. the account
 /// (doc/0003). Tower removes it from every command it runs
 /// ([`CommandLine::to_command`]).

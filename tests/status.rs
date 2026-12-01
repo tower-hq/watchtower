@@ -153,8 +153,10 @@ fn schema_fields_and_types() {
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let report = parse(&out);
     let top: Vec<&String> = report.as_object().unwrap().keys().collect();
-    assert_eq!(top, ["config", "errors", "sessions"]);
+    assert_eq!(top, ["config", "errors", "features", "sessions"]);
     assert_eq!(report["errors"], json!([]));
+    // What this tower can do, for a program that drives it (doc/0053).
+    assert_eq!(report["features"], json!(["open", "open-solo"]));
     let config_file = setup.config_dir().join("config.toml");
     assert_eq!(
         report["config"],
@@ -474,6 +476,8 @@ fn table_without_json() {
     assert!(pick.contains("input needed"), "{pick}");
     assert!(pick.contains("alt"), "{pick}");
     assert!(pick.contains("/home/user/workspace/demo-app"), "{pick}");
+    // `features` is for programs only: the table has no such line (doc/0053).
+    assert!(!text.contains("open-solo"), "{text}");
 }
 
 #[test]

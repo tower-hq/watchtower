@@ -44,6 +44,11 @@ pub enum Command {
     /// `tower wake <id or name> [--account A] [--text T | -- <text>]`: wake
     /// a session that has no live process (doc/0044).
     Wake(WakeArgs),
+    /// `tower open <id or name> [--account A] [--solo]`: start the TUI on
+    /// one session (doc/0053).
+    Open(OpenArgs),
+    /// `tower open --help`: the usage of `tower open` alone.
+    OpenHelp,
 }
 
 /// The arguments of `tower dispatch` (doc/0044). Options left out take the
@@ -81,6 +86,46 @@ pub struct WakeArgs {
     pub text: Option<String>,
 }
 
+/// The arguments of `tower open` (doc/0053).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OpenArgs {
+    /// The session: its short id, its `sessionId` or its exact name, as for
+    /// `tower wake` (doc/0044).
+    pub session: String,
+    /// `--account`: the account for a session whose owner is unknown.
+    pub account: Option<String>,
+    /// `--solo`: the session's terminal alone, no list (doc/0053).
+    pub solo: bool,
+}
+
+/// The usage of `tower open` (`tower open --help`, doc/0053).
+pub const OPEN_USAGE: &str = "\
+Usage: tower open <id or name> [--account <name>] [--solo]
+
+Start tower on one session, as if you had picked it in the list. The session
+is its short id (as `tower status --json` and `claude agents` show it), its
+sessionId, or its exact name, across every account tower polls.
+
+In the workspace style, at 100 x 24 or larger, its row is selected and its
+terminal opens in the pane with the keys. In the other styles, or on a smaller
+terminal, tower hands the terminal over to the owner's `claude attach`, as
+Enter does, and returns to the list with the row selected. A session without
+a live process is only selected: Enter wakes it as usual.
+
+Options:
+  --account <name>  The account of a session whose owner tower does not know
+  --solo            Only the session's terminal, filling the window, whatever
+                    the style: no list. Ctrl+Z or F12 end tower (exit 0), as
+                    do tower's quit keys and the session going away
+  -h, --help        Print this help
+
+Exit codes before anything is drawn: 2 bad arguments, config, or the command
+of the session's account not found on PATH, 4 refused (not found, several
+sessions with the name, owner unknown or another account), 1 no account could
+be listed. Another account whose command is not on PATH is not listed, as in
+tower's list.
+";
+
 /// Short usage text.
 pub const USAGE: &str = "\
 Usage: tower [--version | --help]
@@ -89,6 +134,7 @@ Usage: tower [--version | --help]
        tower dispatch --project <dir> [--account <name>] [--name <name>]
                       [--model <m>] [--effort <e>] [--mode <p>] [--json] [--] <task>
        tower wake <id or name> [--account <name>] [--text <text> | -- <text>]
+       tower open <id or name> [--account <name>] [--solo]
        tower update [--check | --version vX.Y.Z] [--force] [--allow-unsigned]
 
 A terminal UI over Claude Code background sessions.
@@ -114,6 +160,7 @@ Commands:
                  woken, 1 claude failed or started a copy, 2 bad arguments
                  or config, 3 folder not trusted, 4 refused (not found,
                  still running, owner unknown or another account)
+  open           Start tower on one session; see `tower open --help`
   update         Replace this binary with the latest GitHub release, after
                  checking its signature, its checksum and that it runs
                  (also `--update`)
@@ -172,6 +219,7 @@ where
         ["hook", rest @ ..] => Ok(parse_hook(rest)),
         ["dispatch", rest @ ..] => parse_dispatch(rest),
         ["wake", rest @ ..] => parse_wake(rest),
+        ["open", rest @ ..] => parse_open(rest),
         [one] => Err(format!("unknown argument `{one}`")),
         _ => Err("too many arguments".to_owned()),
     }
@@ -337,6 +385,42 @@ fn parse_wake(rest: &[&str]) -> Result<Command, String> {
         .filter(|s| !s.is_empty())
         .ok_or("`wake` needs a session: its short id or its name")?;
     Ok(Command::Wake(args))
+}
+
+/// `tower open` (doc/0053): one session and the options, in any order.
+fn parse_open(rest: &[&str]) -> Result<Command, String> {
+    let mut args = OpenArgs::default();
+    let mut session: Option<String> = None;
+    let mut iter = rest.iter();
+    while let Some(arg) = iter.next() {
+        match *arg {
+            "--help" | "-h" => return Ok(Command::OpenHelp),
+            "--solo" if !args.solo => args.solo = true,
+            "--solo" => return Err("`--solo` given twice".to_owned()),
+            other => match option_value(other, &["--account"], &mut iter) {
+                Some(found) => {
+                    let (flag, value) = found?;
+                    set_once(&mut args.account, flag, value)?;
+                }
+                None if other.starts_with('-') => {
+                    return Err(format!("unknown option `{other}` for `open`"));
+                }
+                None if session.is_some() => {
+                    return Err(format!(
+                        "unexpected argument `{other}` for `open`; it takes one session"
+                    ));
+                }
+                None => session = Some(other.to_owned()),
+            },
+        }
+    }
+    if args.account.as_deref().is_some_and(|a| a.trim().is_empty()) {
+        return Err("`--account` needs an account name".to_owned());
+    }
+    args.session = session
+        .filter(|s| !s.trim().is_empty())
+        .ok_or("`open` needs a session: its short id or its name")?;
+    Ok(Command::Open(args))
 }
 
 /// Never an error: `tower hook` must stay silent (doc/0029).
@@ -626,6 +710,53 @@ mod tests {
         ] {
             assert!(wake(bad).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn parses_open() {
+        let open = |words: &[&str]| parse(words.iter().copied());
+        assert_eq!(
+            open(&["open", "aaaa1111"]),
+            Ok(Command::Open(OpenArgs {
+                session: "aaaa1111".into(),
+                account: None,
+                solo: false,
+            }))
+        );
+        assert_eq!(
+            open(&["open", "--solo", "--account=alt", "fix-tests"]),
+            Ok(Command::Open(OpenArgs {
+                session: "fix-tests".into(),
+                account: Some("alt".into()),
+                solo: true,
+            }))
+        );
+        assert_eq!(
+            open(&["open", "fix-tests", "--account", "main", "--solo"]),
+            Ok(Command::Open(OpenArgs {
+                session: "fix-tests".into(),
+                account: Some("main".into()),
+                solo: true,
+            }))
+        );
+        assert_eq!(open(&["open", "--help"]), Ok(Command::OpenHelp));
+        assert_eq!(open(&["open", "a", "-h"]), Ok(Command::OpenHelp));
+        for bad in [
+            &["open"][..],
+            &["open", ""],
+            &["open", "a", "b"],
+            &["open", "a", "--solo", "--solo"],
+            &["open", "a", "--account"],
+            &["open", "a", "--account", ""],
+            &["open", "a", "--account", "m", "--account", "n"],
+            &["open", "a", "--text", "x"],
+            &["open", "--solo"],
+            &["open", "a", "--", "b"],
+        ] {
+            assert!(open(bad).is_err(), "{bad:?}");
+        }
+        assert!(USAGE.contains("tower open <id or name>"));
+        assert!(OPEN_USAGE.starts_with("Usage: tower open"));
     }
 
     #[test]

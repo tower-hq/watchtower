@@ -37,6 +37,11 @@ pub const MIN_SIZE: (u16, u16) = (100, 24);
 /// [`MIN_SIZE`] (doc/0045).
 pub const ZOOM_MIN_SIZE: (u16, u16) = (20, 4);
 
+/// The smallest terminal `tower open --solo` draws its pane on, columns ×
+/// rows: it has no bar, so no [`MIN_SIZE`], but Claude Code's prompt needs
+/// some room. Below it a short note says so (doc/0053).
+pub const SOLO_MIN_SIZE: (u16, u16) = (40, 10);
+
 /// The list bar's share of the width and its limits, without `[ui]
 /// list_width`.
 const BAR_PERCENT: u32 = 18;
@@ -114,6 +119,115 @@ pub fn draw_screen(frame: &mut Frame, app: &mut App, now: Instant, now_ms: i64) 
     } else {
         draw_footer(frame, app, footer, now, th);
     }
+}
+
+/// Whether `--solo`'s pane fits in `area` (doc/0053).
+pub fn solo_fits(area: Rect) -> bool {
+    area.width >= SOLO_MIN_SIZE.0 && area.height >= SOLO_MIN_SIZE.1
+}
+
+/// `tower open --solo` (doc/0053): the session's terminal fills the window as
+/// in zoom, with the one footer row; no bar, frame or Home. Until its row is
+/// opened, and while tower ends, a note stands for it; a stopped session shows
+/// what the pane shows for it, `Enter wakes it here` and its details.
+pub fn draw_solo(frame: &mut Frame, app: &mut App, now: Instant, now_ms: i64) {
+    let area = frame.area();
+    let th = Theme::new(app.drawn_theme(), app.color);
+    let [body, footer] = Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).areas(area);
+    app.set_pane_rect(Some(body));
+    app.clear_pane_bar();
+    let app = &*app;
+    let width = usize::from(body.width);
+    let lines = match app.solo_note() {
+        Some(note) => note_text(&note, width, th),
+        None if draw_terminal(frame, app, body, th) => Vec::new(),
+        None => {
+            let mut lines = note_lines(app, width, th);
+            if app.selected_session().is_some() {
+                if !lines.is_empty() {
+                    lines.push(Lb::new());
+                }
+                lines.extend(detail::pane_lines(app, width, now_ms, th));
+            }
+            lines
+        }
+    };
+    for (y, line) in lines.into_iter().take(usize::from(body.height)).enumerate() {
+        put(frame, row(body, y as u16), line.line());
+    }
+    draw_solo_footer(frame, app, footer, now, th);
+}
+
+/// `--solo` on a terminal below [`SOLO_MIN_SIZE`]: a short note, nothing else.
+/// The pane keeps its last size, so the session is not squeezed meanwhile.
+pub fn draw_solo_small(frame: &mut Frame, app: &App) {
+    let area = frame.area();
+    let th = Theme::new(app.drawn_theme(), app.color);
+    let text = format!(
+        "too small: tower needs {}x{} (now {}x{})",
+        SOLO_MIN_SIZE.0, SOLO_MIN_SIZE.1, area.width, area.height
+    );
+    for (y, line) in note_text(&text, usize::from(area.width), th)
+        .into_iter()
+        .take(usize::from(area.height))
+        .enumerate()
+    {
+        put(frame, row(area, y as u16), line.line());
+    }
+}
+
+/// `text` wrapped into the pane's lines, one column in.
+fn note_text(text: &str, width: usize, th: Theme) -> Vec<Lb> {
+    wrap(text, width.saturating_sub(2).max(1))
+        .into_iter()
+        .map(|part| {
+            let mut l = Lb::new();
+            l.push(format!(" {part}"), th.text());
+            l
+        })
+        .collect()
+}
+
+/// `--solo`'s footer: a `SOLO` chip, the status line and the keys that end it
+/// (doc/0053).
+fn draw_solo_footer(frame: &mut Frame, app: &App, area: Rect, now: Instant, th: Theme) {
+    let w = usize::from(area.width);
+    let terminal = app.pane_has_keys();
+    let mut left = Lb::new();
+    let chip = if terminal { th.p.mark } else { th.p.key };
+    left.push(" SOLO ", th.pill(chip));
+    left.push(" ", th.text());
+    let mut right = Lb::new();
+    let marker = scrolled_marker(app);
+    if !marker.is_empty() {
+        right.push(format!("{marker} "), th.faint());
+    }
+    let keys: &[&str] = if terminal {
+        &["Ctrl+Z quit", "F12 quit"]
+    } else if app
+        .selected_session()
+        .is_none_or(|m| m.session.has_live_process())
+    {
+        &["Enter type here", "q quit"]
+    } else {
+        &["Enter wake here", "q quit"]
+    };
+    // As many hints as leave the status line 12 columns.
+    let room = w.saturating_sub(left.w + right.w + 14);
+    let mut used = 0;
+    let fitting: Vec<&str> = keys
+        .iter()
+        .take_while(|hint| {
+            used += hint.width() + 3;
+            used <= room
+        })
+        .copied()
+        .collect();
+    right.append(hint_spans(&fitting, th));
+    let status_room = w.saturating_sub(left.w + right.w + 2);
+    status_spans(&mut left, app, now, status_room, th);
+    right.push(" ", th.text());
+    put_lr(frame, area, left, right);
 }
 
 /// The row the pane's title describes: the client's, else the selection's.

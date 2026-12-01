@@ -1,6 +1,6 @@
 # 0044. The orchestrator starts and wakes sessions when asked
 
-- Status: Accepted · 2026-10-28
+- Status: Accepted · 2026-10-28 · its session matching, owner rule and listing shared with `tower open` by [0053](0053-open-one-session.md), which exits 1, not 4, when no account could be listed
 - Related: [0003](0003-accounts-and-session-ownership.md), [0004](0004-account-hand-off.md), [0008](0008-new-session-dialog.md), [0010](0010-orchestrator.md), [0016](0016-do-not-change-claude-code-defaults.md), [0017](0017-ownership-evidence-rules.md), [0018](0018-account-groups-and-handoff-guard.md), [0029](0029-tracking-subagents.md), [0033](0033-hand-off-without-a-prompt.md), [0040](0040-quick-reply.md), [CLI reference](reference/claude-code-cli.md#cli-commands)
 - Amends: the role ("does not start … sessions"), the rules and when the instruction file is written ([0010](0010-orchestrator.md)); [0008](0008-new-session-dialog.md) and [0040](0040-quick-reply.md), whose dispatch and wake paths `tower dispatch` and `tower wake` share
 

@@ -12,7 +12,8 @@
 //! empty one, with a warning on stderr.
 //!
 //! The JSON (doc/0010) is an object with `config` (the config file used and
-//! whether it was found), `sessions` and `errors`. A failed
+//! whether it was found), `features` ([`FEATURES`], doc/0053), `sessions` and
+//! `errors`. A failed
 //! account poll goes to `errors` and does not fail the command:
 //! [`exit_code`] is 0 when at least one account was listed, 1 when none
 //! was, and `main` uses 2 for a config error.
@@ -31,6 +32,12 @@ use crate::merge::{AccountListing, EnvironReader, MergedSession, Resolver};
 use crate::paths;
 use crate::sidecar::Sidecar;
 use crate::subagents::{self, Subagent};
+
+/// What this tower can do beyond the commands every version has, for a
+/// program that drives it (doc/0053): `tower status --json` lists them as
+/// `features`. The one place they are kept: a new capability adds its name
+/// here, and its decision says so.
+pub const FEATURES: &[&str] = &["open", "open-solo"];
 
 /// Exit code when no account could be listed.
 pub const EXIT_ALL_FAILED: u8 = 1;
@@ -99,6 +106,8 @@ impl ConfigInfo {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Report {
     pub config: ConfigInfo,
+    /// [`FEATURES`] (doc/0053).
+    pub features: &'static [&'static str],
     pub sessions: Vec<Row>,
     pub errors: Vec<AccountError>,
 }
@@ -266,6 +275,7 @@ pub fn build(
     (
         Report {
             config,
+            features: FEATURES,
             sessions,
             errors,
         },
@@ -381,6 +391,22 @@ pub fn to_table(report: &Report, home: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn features_name_open_and_solo_once_each() {
+        assert_eq!(FEATURES, ["open", "open-solo"]);
+        let report = Report {
+            config: ConfigInfo {
+                path: "/home/user/.config/watchtower/config.toml".into(),
+                found: true,
+            },
+            features: FEATURES,
+            sessions: Vec::new(),
+            errors: Vec::new(),
+        };
+        let json: serde_json::Value = serde_json::from_str(&to_json(&report)).unwrap();
+        assert_eq!(json["features"], serde_json::json!(["open", "open-solo"]));
+    }
 
     #[test]
     fn group_slugs_are_distinct() {

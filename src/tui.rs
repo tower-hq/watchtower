@@ -565,6 +565,9 @@ pub enum Exit {
     Quit,
     /// A SIGTERM or SIGHUP ended it.
     Signal(i32),
+    /// `tower open --solo` ended because no terminal could start (doc/0053):
+    /// the exit status.
+    Failed(u8),
 }
 
 impl Exit {
@@ -573,6 +576,7 @@ impl Exit {
         match self {
             Exit::Quit => 0,
             Exit::Signal(sig) => attach::signal_exit_status(sig),
+            Exit::Failed(status) => status,
         }
     }
 
@@ -670,13 +674,15 @@ pub fn flush_sidecar(
 /// Runs the TUI until the user quits or a SIGTERM/SIGHUP arrives.
 /// `source` says which config file was used and whether it was found
 /// (doc/0002); a missing one shows a warning. `welcome` opens the welcome
-/// window first (doc/0048).
+/// window first (doc/0048); `open` opens one session once it is listed
+/// (`tower open`, doc/0053).
 pub fn run(
     config: Config,
     source: ConfigSource,
     dirs: Dirs,
     loaded: Loaded,
     welcome: Option<Origin>,
+    open: Option<crate::app::OpenRequest>,
 ) -> io::Result<Exit> {
     if !io::stdout().is_terminal() || !io::stdin().is_terminal() {
         return Err(io::Error::other(
@@ -725,6 +731,9 @@ pub fn run(
     // TERM; the terminal is never queried (doc/0038).
     app.detected_depth = crate::config::ColorDepth::from_env();
     app.style = config.ui_style;
+    if let Some(request) = open {
+        app.start_open(request);
+    }
     if let Some(warning) = loaded.warning {
         app.add_warning(warning);
     }
@@ -811,7 +820,10 @@ pub fn run(
         |job| jobs.sidecar(job, state_file.clone()),
         |t| jobs.recv_timeout(t),
     );
-    let exit = exit_for(result, termination.pending());
+    let exit = exit_for(result, termination.pending()).map(|exit| match exit {
+        Exit::Quit if app.exit_status() != 0 => Exit::Failed(app.exit_status()),
+        other => other,
+    });
     if let Ok(exit) = exit {
         restore.write = exit.may_write_to_terminal();
     }

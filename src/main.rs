@@ -1,8 +1,8 @@
 //! `tower`: the Watchtower TUI. All logic lives in the library; this only
 //! parses arguments, loads config and state, and starts the TUI (in the
-//! welcome window with no config file, or for `tower setup`), or runs
-//! `tower status`, `tower dispatch`, `tower wake` or `tower update` without
-//! it.
+//! welcome window with no config file, or for `tower setup`; on one session
+//! for `tower open`), or runs `tower status`, `tower dispatch`, `tower wake`
+//! or `tower update` without it.
 
 use std::process::ExitCode;
 
@@ -19,9 +19,21 @@ fn main() -> ExitCode {
     if raw.first().is_some_and(|a| a == "hook") {
         return hook(&raw);
     }
+    let mut open = None;
     let setup = match args::parse(std::env::args().skip(1)) {
         Ok(Command::Run) => false,
         Ok(Command::Setup) => true,
+        Ok(Command::Open(args)) => match open_target(&args) {
+            Ok(request) => {
+                open = Some(request);
+                false
+            }
+            Err(code) => return code,
+        },
+        Ok(Command::OpenHelp) => {
+            print!("{}", args::OPEN_USAGE);
+            return ExitCode::SUCCESS;
+        }
         // Handled above, before arguments that are not UTF-8 could panic.
         Ok(Command::Hook { .. }) => return ExitCode::SUCCESS,
         Ok(Command::Status { json }) => return status(json),
@@ -50,6 +62,12 @@ fn main() -> ExitCode {
             print!("{}", help_text());
             return ExitCode::SUCCESS;
         }
+        // `tower open` says what is wrong in one line, for the program that
+        // runs it (doc/0053).
+        Err(err) if raw.first().is_some_and(|a| a == "open") => {
+            eprintln!("tower: {}; see `tower open --help`", shown(&err));
+            return ExitCode::from(2);
+        }
         Err(err) => {
             eprintln!("tower: {}", shown(&err));
             eprint!("{}", help_text());
@@ -73,8 +91,13 @@ fn main() -> ExitCode {
         }
     };
     let loaded = Sidecar::load(&dirs.state_file());
-    let welcome = Origin::for_start(setup, source.found);
-    match watchtower::tui::run(config, source, dirs, loaded, welcome) {
+    // `tower open` goes straight to its session: no welcome window (doc/0053).
+    let welcome = if open.is_some() {
+        None
+    } else {
+        Origin::for_start(setup, source.found)
+    };
+    match watchtower::tui::run(config, source, dirs, loaded, welcome, open) {
         Ok(exit) => ExitCode::from(exit.status()),
         Err(err) => {
             eprintln!("tower: {}", shown(&err));
@@ -155,6 +178,36 @@ fn status(json: bool) -> ExitCode {
         return ExitCode::FAILURE;
     }
     ExitCode::from(status::exit_code(&config, &report))
+}
+
+/// `tower open` before anything is drawn (doc/0053): the session the
+/// arguments name, found as `tower wake` finds it. A refusal is one line on
+/// stderr and its exit code: 2 for no home, the config or the attaching
+/// account's command not on `PATH`, 4 for a session not found, several or an
+/// owner refused, 1 when no account could be listed.
+fn open_target(args: &args::OpenArgs) -> Result<watchtower::app::OpenRequest, ExitCode> {
+    use watchtower::control::EXIT_USAGE;
+    let fail = |code: u8, text: &str| {
+        eprintln!("tower: {}", watchtower::app::one_line(&shown(&text)));
+        ExitCode::from(code)
+    };
+    let Some(dirs) = Dirs::from_env() else {
+        return Err(fail(
+            EXIT_USAGE,
+            "cannot determine the home directory (HOME is not set)",
+        ));
+    };
+    let config = Config::load(&dirs).map_err(|err| fail(EXIT_USAGE, &err.to_string()))?;
+    let path = std::env::var_os("PATH");
+    watchtower::control::open_target(
+        &dirs,
+        &config,
+        args,
+        &watchtower::cli::CliRunner::new(),
+        &watchtower::merge::ProcEnviron,
+        path.as_deref(),
+    )
+    .map_err(|refusal| fail(refusal.code, &refusal.message))
 }
 
 /// `tower dispatch` and `tower wake` (doc/0044): load the config, warn

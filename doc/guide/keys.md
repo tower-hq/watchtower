@@ -100,6 +100,22 @@ In the field for another folder: typing goes into the field, `Enter` adds the fo
 its name, `Ctrl+U` or `Esc` clears it, and `↑` goes back to the list. With nothing typed `Enter`,
 `Backspace` and `Esc` do what they do on the rest of the step.
 
+## `tower open --solo`
+
+Decision: [0053](../0053-open-one-session.md). One session's terminal and no list. While
+the terminal has the keys every key goes to it, as in the workspace's pane, except:
+
+| Key | Action |
+|---|---|
+| `Ctrl+Z`, `F12` | End tower (exit 0); in the workspace they return to the list |
+| `F2` | Nothing (no zoom: the terminal already fills the window) |
+
+While it does not (a session that is not running, or after the shell ends), `Enter` wakes
+the session or gives its terminal the keys; the session's own keys (`s`, `d`, `a`, `e`,
+`t`, `m`, `P`, `U`, `!`), `r`, `?` work as in the list, and `q`, `Ctrl+C`, `Ctrl+Z` and
+`F12` end tower. The list's, the cards', Home's and zoom's keys, and `n`, `o`, `R`, `c`,
+`Ctrl+U`, `Space` and `→`, do nothing.
+
 ## Settings window
 
 Decision: [0024](../0024-settings-window.md).

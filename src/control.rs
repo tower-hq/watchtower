@@ -1,6 +1,7 @@
 //! `tower dispatch` and `tower wake`: starting and waking background
 //! sessions from the command line, for the user and for the orchestrator
-//! when the user asks it to (doc/0044).
+//! when the user asks it to (doc/0044); and finding the session `tower open`
+//! opens (doc/0053).
 //!
 //! Both take tower's own paths, never a raw `claude --bg` or `--resume`
 //! typed by someone else:
@@ -19,6 +20,11 @@
 //!   record in the state file right before it wakes it (doc/0017 section
 //!   8), and runs [`crate::wake::run`].
 //!
+//! - [`open_target`] is `tower open` before the TUI (doc/0053): the same
+//!   listing and matching as [`wake`], and the owner rule of
+//!   [`crate::wake::owner`]; it checks that the attaching account's command
+//!   is on `PATH` and returns what the TUI opens, or the refusal.
+//!
 //! Messages go to `err` with a `tower: ` prefix, made printable; the result
 //! line goes to `out`. The exit codes are the `EXIT_*` constants.
 
@@ -28,7 +34,8 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use crate::args::{DispatchArgs, WakeArgs};
+use crate::app::OpenRequest;
+use crate::args::{DispatchArgs, OpenArgs, WakeArgs};
 use crate::attach::printable;
 use crate::cli::CliRunner;
 use crate::config::{Account, Config};
@@ -320,21 +327,14 @@ pub fn wake(
     // Read before the listings, so a record another tower writes meanwhile
     // shows as a change right before the wake (doc/0017 section 8).
     let state_file = dirs.state_file();
-    let (sidecar, warning) = status::read_sidecar(&state_file);
+    let Polled {
+        sidecar,
+        warning,
+        merged,
+    } = poll_merged(dirs, config, runner, environ);
     if let Some(w) = warning {
         say(err, &w);
     }
-    let probes = crate::usage::ProbeFolder::for_config_dir(&dirs.config_dir);
-    let results = status::poll_all(&config.accounts, runner)
-        .into_iter()
-        .map(|result| {
-            result.map(|mut listing| {
-                probes.hide(&mut listing);
-                listing
-            })
-        })
-        .collect();
-    let merged = status::merge(config, &dirs.home, results, &sidecar, environ);
     for w in &merged.warnings {
         say(err, w);
     }
@@ -450,6 +450,168 @@ pub fn wake(
             EXIT_FAILED
         }
     }
+}
+
+/// One look at every account, as `tower wake` and `tower open` take it.
+struct Polled {
+    /// The state file as read before the listings.
+    sidecar: Sidecar,
+    /// Why it could not be read, when it could not.
+    warning: Option<String>,
+    /// The merged rows, with the accounts that could not be listed.
+    merged: status::Merged,
+}
+
+/// Reads the state file, then polls every account once and merges as
+/// `tower status` does (doc/0044): the same owner rules, `/proc` evidence and
+/// the usage probe's row hidden. The resolver `tower wake` and `tower open`
+/// share (doc/0053).
+fn poll_merged(
+    dirs: &Dirs,
+    config: &Config,
+    runner: &CliRunner,
+    environ: &dyn EnvironReader,
+) -> Polled {
+    let (sidecar, warning) = status::read_sidecar(&dirs.state_file());
+    let probes = crate::usage::ProbeFolder::for_config_dir(&dirs.config_dir);
+    let results = status::poll_all(&config.accounts, runner)
+        .into_iter()
+        .map(|result| {
+            result.map(|mut listing| {
+                probes.hide(&mut listing);
+                listing
+            })
+        })
+        .collect();
+    let merged = status::merge(config, &dirs.home, results, &sidecar, environ);
+    Polled {
+        sidecar,
+        warning,
+        merged,
+    }
+}
+
+/// The program of `account`'s command, when it cannot be started with
+/// `path` (the value of `PATH`, doc/0053).
+pub fn missing_program<'a>(
+    account: &'a Account,
+    path: Option<&std::ffi::OsStr>,
+) -> Option<&'a str> {
+    let program = account.argv().first()?;
+    (!crate::cli::program_found(program, path)).then_some(program.as_str())
+}
+
+/// The one line for an account whose command is not on `PATH`.
+fn not_on_path(account: &str, program: &str) -> String {
+    format!(
+        "account `{account}`: its command `{program}` is not found on PATH; give its full path \
+         in the config, or add its folder to PATH"
+    )
+}
+
+/// Why `tower open` stops before anything is drawn: the exit code and one
+/// line for stderr (doc/0053).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenRefusal {
+    /// [`EXIT_USAGE`], [`EXIT_REFUSED`] or [`EXIT_FAILED`].
+    pub code: u8,
+    /// One line, without the `tower: ` prefix.
+    pub message: String,
+}
+
+impl OpenRefusal {
+    fn new(code: u8, message: impl AsRef<str>) -> OpenRefusal {
+        OpenRefusal {
+            code,
+            message: crate::app::one_line(message.as_ref()),
+        }
+    }
+}
+
+/// `tower open` before the TUI (doc/0053): the session `args` name, found
+/// with `tower wake`'s resolver ([`wake::find`], [`wake::owner`]) in one poll
+/// of every account. An account whose command is not on `path` (the value of
+/// `PATH`) fails to list like any other; only the command that attaches the
+/// session, its owner's or `--account`'s, must be found there. Writes
+/// nothing; the caller prints the refusal.
+pub fn open_target(
+    dirs: &Dirs,
+    config: &Config,
+    args: &OpenArgs,
+    runner: &CliRunner,
+    environ: &dyn EnvironReader,
+    path: Option<&std::ffi::OsStr>,
+) -> Result<OpenRequest, OpenRefusal> {
+    let account = match args.account.as_deref().map(|n| account_named(config, n)) {
+        Some(Err(e)) => return Err(OpenRefusal::new(EXIT_USAGE, e)),
+        Some(Ok(a)) => Some(a),
+        None => None,
+    };
+    let Polled { merged, .. } = poll_merged(dirs, config, runner, environ);
+    if merged.errors.len() == config.accounts.len() {
+        let why: Vec<String> = merged
+            .errors
+            .iter()
+            .map(|e| format!("{}: {}", e.account, e.error))
+            .collect();
+        return Err(OpenRefusal::new(
+            EXIT_FAILED,
+            format!("no account could be listed ({})", why.join("; ")),
+        ));
+    }
+    let unlisted = || {
+        // An account whose command is not on `PATH` fails to list like any
+        // other; the note says why (doc/0053).
+        let names: Vec<String> = merged
+            .errors
+            .iter()
+            .map(|e| {
+                let missing = config
+                    .account(&e.account)
+                    .and_then(|a| missing_program(a, path));
+                match missing {
+                    Some(program) => format!("{} (`{program}` not on PATH)", e.account),
+                    None => e.account.clone(),
+                }
+            })
+            .collect();
+        if names.is_empty() {
+            String::new()
+        } else {
+            format!(" (not listed: {})", names.join(", "))
+        }
+    };
+    let m = wake::find(&merged.sessions, &args.session)
+        .map_err(|e| OpenRefusal::new(EXIT_REFUSED, format!("{e}{}", unlisted())))?;
+    let name = m.session.display_name();
+    if m.session.is_interactive() {
+        return Err(OpenRefusal::new(
+            EXIT_REFUSED,
+            format!("{name} runs in another terminal; tower opens only background sessions"),
+        ));
+    }
+    let Some(id) = m.session.id.clone() else {
+        return Err(OpenRefusal::new(
+            EXIT_REFUSED,
+            format!("{name} has no short id; tower cannot open it"),
+        ));
+    };
+    let (owner, known) = wake::owner(config, m, account, "`tower open`")
+        .map_err(|e| OpenRefusal::new(EXIT_REFUSED, e))?;
+    // Only the command that attaches must run here; the other accounts'
+    // are listings like any other (doc/0053).
+    if let Some(program) = missing_program(owner, path) {
+        return Err(OpenRefusal::new(
+            EXIT_USAGE,
+            not_on_path(&owner.name, program),
+        ));
+    }
+    Ok(OpenRequest {
+        id,
+        name,
+        account: (!known).then(|| owner.clone()),
+        solo: args.solo,
+    })
 }
 
 /// Records `account` as the owner of `key` in the state file, with a

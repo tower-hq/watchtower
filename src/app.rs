@@ -73,8 +73,10 @@ use crate::templates::{self, TemplateList, TemplateLoad, TemplatePicker};
 use crate::usage::{self, Clock, ProbeFolder, Probed, Shown, UsageBoard, UsageJob};
 use crate::welcome::{self, ClaudeProbe, Origin};
 
+mod open;
 mod workspace;
 
+pub use open::{OPEN_PATIENCE, OpenRequest, SOLO_EXIT_DELAY, SOLO_EXIT_FAILED};
 pub use workspace::{
     ATTACH_DEBOUNCE, DOUBLE_CLICK, PaneFocus, PaneOpen, PaneShellOpen, RELEASE_AFTER,
     WANTED_PATIENCE, coalesces,
@@ -1615,6 +1617,8 @@ pub struct App {
     pub clock: Clock,
     /// The workspace style's pane (doc/0045).
     pane: workspace::PaneState,
+    /// `tower open` and `--solo` (doc/0053).
+    open: open::OpenState,
 }
 
 impl App {
@@ -1721,6 +1725,7 @@ impl App {
             },
             clock: Clock::LOCAL,
             pane: workspace::PaneState::default(),
+            open: open::OpenState::default(),
         }
     }
 
@@ -3789,6 +3794,10 @@ impl App {
     }
 
     fn list_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        // `--solo` has no list: only the row's own keys work (doc/0053).
+        if let Some(effects) = self.solo_list_key(&key) {
+            return effects;
+        }
         let Some(action) = list_action(&key) else {
             return Vec::new();
         };
@@ -5619,9 +5628,10 @@ impl App {
         effects
     }
 
-    /// Time passes: opens waiting windows once nothing else is open, and
-    /// attaches when an attach's refresh has timed out. The runtime calls it
-    /// on every turn of its loop.
+    /// Time passes: opens waiting windows once nothing else is open,
+    /// attaches when an attach's refresh has timed out, and opens the session
+    /// of `tower open` once it is listed (doc/0053). The runtime calls it on
+    /// every turn of its loop.
     pub fn tick(&mut self, now: Instant) -> Vec<Effect> {
         self.show_waiting();
         let mut effects = self.attach_progress(now);
@@ -5632,6 +5642,7 @@ impl App {
             effects.push(Effect::LoadCommands(load));
         }
         effects.extend(self.start_usage(now));
+        effects.extend(self.open_tick(now));
         effects
     }
 
@@ -6015,7 +6026,12 @@ impl App {
         if self.config.usage_show && !live.usage_show {
             self.usage.reset();
         }
-        self.style = live.ui_style;
+        // `--solo` is the workspace's pane whatever the file says (doc/0053).
+        self.style = if self.solo() {
+            UiStyle::Workspace
+        } else {
+            live.ui_style
+        };
         self.set_theme(live.ui_theme);
         self.color_depth = live.ui_color_depth;
         self.config = live;

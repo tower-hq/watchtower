@@ -37,7 +37,7 @@ How to install and use tower is in [`guide/`](guide/getting-started.md), linked 
 | 0007 | [Attention is visual only](0007-visual-only-attention.md) | Accepted (rename wake amended by 0027; the workspace style's clipboard writes and focus by 0045; the terminal's title by 0047) |
 | 0008 | [New-session dialog](0008-new-session-dialog.md) | Accepted (`--settings` added by 0029; template key by 0036; slash-command suggestions by 0042; dispatch path shared with `tower dispatch` by 0044) |
 | 0009 | [Stop, remove and the logs panel](0009-stop-remove-and-logs.md) | Accepted (emulator size amended by 0025; scrolling amended by 0028; fetching and replay amended by 0030; remove fallback added by 0034) |
-| 0010 | [Orchestrator session](0010-orchestrator.md) | Accepted (`--settings` and `subagents` field added by 0029; role, rules and updating an unedited instruction file amended by 0044; `o` in the pane by 0045) |
+| 0010 | [Orchestrator session](0010-orchestrator.md) | Accepted (`--settings` and `subagents` field added by 0029; role, rules and updating an unedited instruction file amended by 0044; `o` in the pane by 0045; the `features` field of `tower status --json` by 0053) |
 | 0011 | [Keybindings](0011-keybindings.md) | Accepted (rename key added by 0027; logs panel keys amended by 0028; template key by 0036; quick reply key by 0040; `!` shell key by 0037; slash-command menu keys by 0042; `r` refreshes usage by 0043; the workspace's terminal keys, `h`, `z` and `F2` by 0045; `P`, `U`, `Ctrl+U` by 0047; the welcome window's keys by 0048) |
 | 0012 | [Static musl build and distribution](0012-build-and-distribution.md) | Accepted (a macOS CI job that may fail by 0049; the release job, assets and checklist, signing, immutable releases and aarch64 by 0050; distro coverage noted 2026-11-01; macOS assets, per-OS checks and a required macOS CI job by 0051) |
 | 0013 | [No personal information in the repository](0013-privacy-and-repository-hygiene.md) | Accepted |
@@ -71,14 +71,15 @@ How to install and use tower is in [`guide/`](guide/getting-started.md), linked 
 | 0041 | [Long values in the details panel wrap](0041-details-panel-values-wrap.md) | Accepted |
 | 0042 | [Slash-command suggestions in the task field](0042-slash-command-suggestions.md) | Accepted (claude.ai synced skills added 2026-10-28) |
 | 0043 | [Plan usage display](0043-plan-usage-display.md) | Accepted (per account on the workspace's Home and in its bar by 0045) |
-| 0044 | [The orchestrator starts and wakes sessions when asked](0044-orchestrator-starts-and-wakes-sessions.md) | Accepted |
-| 0045 | [Workspace style: Claude's terminal in a pane (first step)](0045-workspace-style.md) | Accepted (Home, group clicks, the wheel and cards, then the filled selected card, `card_gap`, attaches and the shell in the pane, the usage block and scroll hints, the pane's selection, the shell's history, zoom and `tiny` cards added 2026-10-31; tower's own title by 0047; preselected in the welcome window by 0048) |
+| 0044 | [The orchestrator starts and wakes sessions when asked](0044-orchestrator-starts-and-wakes-sessions.md) | Accepted (matching and listing shared with `tower open` by 0053) |
+| 0045 | [Workspace style: Claude's terminal in a pane (first step)](0045-workspace-style.md) | Accepted (Home, group clicks, the wheel and cards, then the filled selected card, `card_gap`, attaches and the shell in the pane, the usage block and scroll hints, the pane's selection, the shell's history, zoom and `tiny` cards added 2026-10-31; tower's own title by 0047; preselected in the welcome window by 0048; the pane alone for `tower open --solo` by 0053) |
 | 0046 | [Colour themes from published palettes](0046-more-colour-themes.md) | Accepted |
 | 0047 | [Attention in the tab title, pinned sessions, restart after an update](0047-tab-title-pinning-and-restart.md) | Accepted |
 | 0048 | [First start: the welcome window and `tower setup`](0048-first-run-welcome.md) | Accepted |
 | 0049 | [Supported platforms](0049-supported-platforms.md) | Accepted (an aarch64 Linux release and a split `release.yml` by 0050; first use on a real Mac noted 2026-11-01; macOS release assets, `tower update` there and a required CI job by 0051) |
 | 0050 | [Signed releases, immutable releases and an ARM build](0050-signed-releases-and-arm.md) | Accepted (macOS assets and checks by 0051) |
 | 0051 | [macOS release downloads](0051-macos-release-downloads.md) | Accepted |
+| 0053 | [`tower open`: start tower on one session, and `--solo`](0053-open-one-session.md) | Accepted |
 
 The reference document collects observed and documented Claude Code CLI
 behaviour (commands, JSON fields, output formats, exit codes). Decision files

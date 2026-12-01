@@ -41,7 +41,8 @@ rules; delete it to get tower's version.
 
 `tower status` polls every account once and prints the merged sessions as a short table;
 `tower status --json` prints them as JSON with `config` (the config file and whether it
-was found), `sessions` (id, name, folder, state, group, owning account and its command,
+was found), `features` (what this tower can do for a program that drives it, such as
+`"open"` and `"open-solo"`, [0053](../0053-open-one-session.md)), `sessions` (id, name, folder, state, group, owning account and its command,
 last change time, running subagents) and `errors` (accounts whose listing failed). The table starts with a
 `config: <path>` line. It reads `state.json` but never writes it, so it is safe to run next to a running
 tower. Exit code 0 when at least one account was listed, 1 when every listing failed, 2 for
@@ -74,3 +75,38 @@ tower wake 1a2b3c4d --text 'rebase on main'     # the text is its next prompt
   is unknown (`?`), within one account group; it never moves a session to another
   account. Exit 0 woken, 1 failed or a copy started, 2 bad arguments or config,
   3 untrusted, 4 refused.
+
+## `tower open`
+
+`tower open` starts tower on one session, as if you had picked it in the list
+([0053](../0053-open-one-session.md)):
+
+```sh
+tower open fix-flaky-test            # tower, with that session opened
+tower open 1a2b3c4d --solo           # only that session's terminal, no list
+tower open 1a2b3c4d --account alt    # a session whose account tower does not know
+```
+
+- The session is found as `tower wake` finds it: its short id (as `tower status --json`
+  and `claude agents` show it), its `sessionId`, or its exact name, across every account.
+  `--account` is only for a session whose account is unknown (`?`).
+- Before anything is drawn, the session must be found and the command of its account
+  (or of `--account`) must be on `PATH`. Another account whose command is not on `PATH`
+  is simply not listed, as in tower's list, and a session only it could list is not
+  found (the line says ``not listed: alt (`claude-alt` not on PATH)``). Otherwise one line
+  on stderr and the exit code: 2 bad arguments, config or the session's account's
+  command not on `PATH` (the line names it), 4 refused (not found, several sessions with
+  the name, which it lists, or the account unknown or another one), 1 no account could
+  be listed.
+- In the workspace style, at 100 × 24 or larger, the row is selected and its terminal
+  opens in the pane with the keys, as after `Enter`. In the other styles, or on a smaller
+  terminal, tower hands the terminal over to `claude attach`, as `Enter` does, and
+  `Ctrl+Z` brings you back to the list with the row selected. A session that is not
+  running is only selected; `Enter` wakes it.
+- `--solo` shows only the session's terminal, filling the window whatever `[ui] style`
+  says, with one footer row: no list, cards or Home. `Ctrl+Z` or `F12` ends tower (exit
+  0), and so does the session going away, after a short note. A session that is not
+  running shows `Enter wakes it here`. Below 40 × 10 it only says the terminal is too
+  small. It is meant for an app that runs tower in a pane of its own, for example over
+  `ssh -t host tower open <id> --solo`.
+- `tower open --help` prints its usage.
