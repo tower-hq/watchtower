@@ -1898,9 +1898,15 @@ impl Frame {
 }
 
 fn draw(app: &mut App, w: u16, h: u16) -> Vec<Vec<char>> {
+    draw_at(app, w, h, Instant::now())
+}
+
+/// [`draw`] at `now`, the monotonic clock the screen's ages (`refreshed 3s
+/// ago`, a message's time to live) are measured against.
+fn draw_at(app: &mut App, w: u16, h: u16, now: Instant) -> Vec<Vec<char>> {
     let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
     terminal
-        .draw(|f| watchtower::ui::draw_at(f, app, Instant::now(), NOW_MS))
+        .draw(|f| watchtower::ui::draw_at(f, app, now, NOW_MS))
         .unwrap();
     let buf = terminal.backend().buffer();
     (0..h)
@@ -1943,11 +1949,15 @@ fn draw_scenario((scenario, build): &(&'static str, Builder)) -> Vec<Frame> {
     let mut out = Vec::new();
     for &(w, h) in &SIZES {
         let mut b = build();
+        // One `now` for every look of this build, so the looks differ only
+        // in how they draw: read afresh per look, an age such as `refreshed
+        // 0s ago` could cross a second between two looks on a slow machine.
+        let now = Instant::now();
         for &(look, style, theme, color) in &LOOKS {
             b.app.style = style;
             b.app.set_theme(theme);
             b.app.color = color;
-            let rows = draw(&mut b.app, w, h);
+            let rows = draw_at(&mut b.app, w, h, now);
             out.push(Frame {
                 scenario,
                 look,
