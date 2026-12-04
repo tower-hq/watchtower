@@ -49,6 +49,10 @@ pub enum Command {
     Open(OpenArgs),
     /// `tower open --help`: the usage of `tower open` alone.
     OpenHelp,
+    /// `tower usage [--json]`: each account's plan limits (doc/0054).
+    Usage { json: bool },
+    /// `tower usage --help`: the usage of `tower usage` alone.
+    UsageHelp,
 }
 
 /// The arguments of `tower dispatch` (doc/0044). Options left out take the
@@ -126,6 +130,32 @@ be listed. Another account whose command is not on PATH is not listed, as in
 tower's list.
 ";
 
+/// The usage of `tower usage` (`tower usage --help`, doc/0054).
+pub const USAGE_HELP: &str = "\
+Usage: tower usage [--json]
+
+Print each account's plan limits as Claude Code reports them: the share used,
+when each limit resets, and the extra usage. The values come from a cache
+shared with tower's plan usage display. A call asks Claude Code's `/usage`
+(a local command: no tokens, about two seconds) for at most one account whose
+value is older than `[usage] refresh_secs`, and for none while another tower
+is asking or a rate limit holds. `[usage] show` does not need to be on.
+
+Without --json, one line per account: `main  5h 24% · 7d 12%`, with the age
+of an old value, `…` before the first answer and `—` without plan data.
+
+Options:
+  --json        One object: `accounts`, in config order (kind, severity and
+                percent as reported, resetsAt and readAt in Unix seconds,
+                stale, lastKnown, rateLimitedUntil, planData, lastError), and
+                `errors`, what went wrong in this call
+  -h, --help    Print this help
+
+Not for agents: inside a Claude Code session (CLAUDECODE set) it refuses.
+Exit codes: 0 printed, 2 bad arguments or config, 4 inside a Claude Code
+session.
+";
+
 /// Short usage text.
 pub const USAGE: &str = "\
 Usage: tower [--version | --help]
@@ -135,6 +165,7 @@ Usage: tower [--version | --help]
                       [--model <m>] [--effort <e>] [--mode <p>] [--json] [--] <task>
        tower wake <id or name> [--account <name>] [--text <text> | -- <text>]
        tower open <id or name> [--account <name>] [--solo]
+       tower usage [--json]
        tower update [--check | --version vX.Y.Z] [--force] [--allow-unsigned]
 
 A terminal UI over Claude Code background sessions.
@@ -161,6 +192,7 @@ Commands:
                  or config, 3 folder not trusted, 4 refused (not found,
                  still running, owner unknown or another account)
   open           Start tower on one session; see `tower open --help`
+  usage          Print each account's plan limits; see `tower usage --help`
   update         Replace this binary with the latest GitHub release, after
                  checking its signature, its checksum and that it runs
                  (also `--update`)
@@ -220,6 +252,7 @@ where
         ["dispatch", rest @ ..] => parse_dispatch(rest),
         ["wake", rest @ ..] => parse_wake(rest),
         ["open", rest @ ..] => parse_open(rest),
+        ["usage", rest @ ..] => parse_usage(rest),
         [one] => Err(format!("unknown argument `{one}`")),
         _ => Err("too many arguments".to_owned()),
     }
@@ -421,6 +454,20 @@ fn parse_open(rest: &[&str]) -> Result<Command, String> {
         .filter(|s| !s.trim().is_empty())
         .ok_or("`open` needs a session: its short id or its name")?;
     Ok(Command::Open(args))
+}
+
+/// `tower usage [--json]` (doc/0054).
+fn parse_usage(rest: &[&str]) -> Result<Command, String> {
+    let mut json = false;
+    for arg in rest {
+        match *arg {
+            "--json" if !json => json = true,
+            "--json" => return Err("`--json` given twice".to_owned()),
+            "--help" | "-h" => return Ok(Command::UsageHelp),
+            other => return Err(format!("unknown argument `{other}` for `usage`")),
+        }
+    }
+    Ok(Command::Usage { json })
 }
 
 /// Never an error: `tower hook` must stay silent (doc/0029).
@@ -757,6 +804,28 @@ mod tests {
         }
         assert!(USAGE.contains("tower open <id or name>"));
         assert!(OPEN_USAGE.starts_with("Usage: tower open"));
+    }
+
+    #[test]
+    fn parses_usage() {
+        assert_eq!(parse(["usage"]), Ok(Command::Usage { json: false }));
+        assert_eq!(
+            parse(["usage", "--json"]),
+            Ok(Command::Usage { json: true })
+        );
+        assert_eq!(parse(["usage", "--help"]), Ok(Command::UsageHelp));
+        assert_eq!(parse(["usage", "--json", "-h"]), Ok(Command::UsageHelp));
+        for bad in [
+            &["usage", "--json", "--json"][..],
+            &["usage", "main"],
+            &["usage", "--all"],
+            &["usage", "--json=1"],
+        ] {
+            assert!(parse(bad.iter().copied()).is_err(), "{bad:?}");
+        }
+        assert!(USAGE.contains("tower usage [--json]"));
+        assert!(USAGE.contains("\n  usage          Print each account's plan limits"));
+        assert!(USAGE_HELP.starts_with("Usage: tower usage [--json]"));
     }
 
     #[test]

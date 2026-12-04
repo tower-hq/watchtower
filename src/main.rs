@@ -1,8 +1,8 @@
 //! `tower`: the Watchtower TUI. All logic lives in the library; this only
 //! parses arguments, loads config and state, and starts the TUI (in the
 //! welcome window with no config file, or for `tower setup`; on one session
-//! for `tower open`), or runs `tower status`, `tower dispatch`, `tower wake`
-//! or `tower update` without it.
+//! for `tower open`), or runs `tower status`, `tower dispatch`, `tower wake`,
+//! `tower usage` or `tower update` without it.
 
 use std::process::ExitCode;
 
@@ -34,6 +34,11 @@ fn main() -> ExitCode {
             print!("{}", args::OPEN_USAGE);
             return ExitCode::SUCCESS;
         }
+        Ok(Command::UsageHelp) => {
+            print!("{}", args::USAGE_HELP);
+            return ExitCode::SUCCESS;
+        }
+        Ok(Command::Usage { json }) => return usage(json),
         // Handled above, before arguments that are not UTF-8 could panic.
         Ok(Command::Hook { .. }) => return ExitCode::SUCCESS,
         Ok(Command::Status { json }) => return status(json),
@@ -66,6 +71,11 @@ fn main() -> ExitCode {
         // runs it (doc/0053).
         Err(err) if raw.first().is_some_and(|a| a == "open") => {
             eprintln!("tower: {}; see `tower open --help`", shown(&err));
+            return ExitCode::from(2);
+        }
+        // So does `tower usage`, which a client polls (doc/0054).
+        Err(err) if raw.first().is_some_and(|a| a == "usage") => {
+            eprintln!("tower: {}; see `tower usage --help`", shown(&err));
             return ExitCode::from(2);
         }
         Err(err) => {
@@ -178,6 +188,43 @@ fn status(json: bool) -> ExitCode {
         return ExitCode::FAILURE;
     }
     ExitCode::from(status::exit_code(&config, &report))
+}
+
+/// `tower usage [--json]` (doc/0054): refused inside a Claude Code session
+/// (exit 4); otherwise probes at most one account and prints every
+/// account's plan limits from the shared cache. Exit 0 printed, 2 for the
+/// config or no home, 1 when the output could not be written.
+fn usage(json: bool) -> ExitCode {
+    use watchtower::usagecmd::{self, EXIT_REFUSED, EXIT_USAGE};
+    if usagecmd::refused(std::env::var_os(usagecmd::CLAUDECODE_VAR).as_deref()) {
+        eprintln!("tower: {}", usagecmd::REFUSAL);
+        return ExitCode::from(EXIT_REFUSED);
+    }
+    let Some(dirs) = Dirs::from_env() else {
+        eprintln!("tower: cannot determine the home directory (HOME is not set)");
+        return ExitCode::from(EXIT_USAGE);
+    };
+    let config = match Config::load(&dirs) {
+        Ok(config) => config,
+        Err(err) => {
+            eprintln!("tower: {}", shown(&err));
+            return ExitCode::from(EXIT_USAGE);
+        }
+    };
+    let inherited = std::env::var_os(watchtower::cli::CONFIG_DIR_VAR);
+    if let Some(w) = watchtower::cli::inherited_config_dir_warning(inherited.as_deref()) {
+        eprintln!("tower: {}", shown(&w));
+    }
+    let mut out = std::io::stdout().lock();
+    let mut err = std::io::stderr().lock();
+    ExitCode::from(usagecmd::run(
+        &config,
+        &dirs.config_dir,
+        &watchtower::cli::CliRunner::new(),
+        json,
+        &mut out,
+        &mut err,
+    ))
 }
 
 /// `tower open` before anything is drawn (doc/0053): the session the

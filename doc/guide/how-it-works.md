@@ -90,7 +90,11 @@ Next to the config, in `~/.config/watchtower/`:
   the files
   ([0036](../0036-prompt-templates.md)).
 - `usage/`: the empty folder the [plan usage](plan-usage.md) probe runs in, created
-  (mode `0700`) when the display is on ([0043](../0043-plan-usage-display.md)).
+  (mode `0700`) when the display is on or `tower usage` probes ([0043](../0043-plan-usage-display.md)).
+- `usage.json`: each account's last plan usage, shared by the display and `tower usage`
+  (mode `0600`); `usage.json.lock`: the lock held while one of them probes, so only one
+  probe runs at a time ([0054](../0054-usage-command.md)). Deleting them only means the
+  next probe comes sooner.
 
 ## Known limitations
 

@@ -69,6 +69,10 @@
 //! - [`usage`]: each account's plan usage, opt-in and informational: the
 //!   `/usage` probe, its parser, hiding the probe's own row and the
 //!   schedule (doc/0043).
+//! - [`usagecache`]: the cache of each account's last plan usage shared by
+//!   every probe, and the probe lock (doc/0054).
+//! - [`usagecmd`]: `tower usage [--json]`, each account's plan limits for a
+//!   client that polls them (doc/0054).
 //! - [`tui`]: the terminal runtime and event loop.
 //! - [`args`]: command-line arguments.
 //! - [`status`]: `tower status [--json]`, one merged snapshot without the
@@ -125,5 +129,7 @@ pub mod tui;
 pub mod ui;
 pub mod update;
 pub mod usage;
+pub mod usagecache;
+pub mod usagecmd;
 pub mod wake;
 pub mod welcome;

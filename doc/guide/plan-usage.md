@@ -29,3 +29,32 @@ it states.
 The numbers are for your information only: tower never sorts, ranks or suggests anything
 by them, never acts on them, and never shows them in the hand-off windows or in `tower
 status --json`. When an account hits its limits, see [Accounts and terms](accounts-and-terms.md).
+
+## `tower usage`
+
+`tower usage` prints the same numbers without the TUI, one line per account, for you or
+for a program that polls it, for example over SSH every few seconds
+([0054](../0054-usage-command.md)):
+
+```sh
+tower usage          # main  5h 24% · 7d 12%
+tower usage --json   # {"accounts": [...], "errors": [...]}
+```
+
+- Running it is the opt-in: `[usage] show` does not need to be on.
+- The values come from a cache in `~/.config/watchtower/usage.json`, shared with the
+  display. A call asks Claude Code again for at most one account, the one with the
+  oldest value, and only when that value is older than `refresh_secs`, no probe for it
+  started within `refresh_secs`, and no "rate limited until" time holds it. Such a call
+  takes about two seconds; every other call only reads the file. While another tower is
+  probing, it prints the cache at once. With the display on, tower uses the same cache,
+  so the two never probe twice for the same value.
+- `--json` gives, per account in config order, `limits` as Claude Code reports them
+  (`kind`, `severity` and `percent` unchanged, `resetsAt` in Unix seconds, `model` or
+  `surface` for a per-model limit), `extraUsage`, `readAt`, `stale` (dimmed in the
+  display), `lastKnown`, `rateLimitedUntil`, `planData` (`false` without plan data,
+  `null` before the first answer) and `lastError`, plus `errors` for what went wrong in
+  this call. An account with no value yet is still listed.
+- It is not for agents: inside a Claude Code session (where `CLAUDECODE` is set) it
+  refuses with exit 4. Exit 0 printed, 2 bad arguments or config.
+- `tower usage --help` prints its usage.

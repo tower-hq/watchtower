@@ -70,7 +70,7 @@ use crate::sidecar::{
 };
 use crate::subagents::{self, Subagent};
 use crate::templates::{self, TemplateList, TemplateLoad, TemplatePicker};
-use crate::usage::{self, Clock, ProbeFolder, Probed, Shown, UsageBoard, UsageJob};
+use crate::usage::{self, Clock, ProbeFolder, Probed, Shown, UsageBoard, UsageJob, UsageOutcome};
 use crate::welcome::{self, ClaudeProbe, Origin};
 
 mod open;
@@ -245,9 +245,10 @@ pub enum Effect {
     /// ([`crate::gitinfo::GitRunner::status`]), then call
     /// [`App::git_finished`] (doc/0037).
     GitStatus(GitJob),
-    /// Run one plan-usage probe on a worker thread
-    /// ([`crate::usage::run_probe`]), then call [`App::usage_finished`]
-    /// (doc/0043).
+    /// Run one plan-usage job on a worker thread
+    /// ([`crate::usagecache::run_job`]: the probe under the shared lock, or
+    /// the shared cache's value), then call [`App::usage_finished`]
+    /// (doc/0043, doc/0054).
     ProbeUsage(UsageJob),
     /// Hand the terminal to a shell in a session's folder exactly like an
     /// attach ([`crate::shell::run`]), then call [`App::shell_finished`]
@@ -1613,6 +1614,8 @@ pub struct App {
     usage: UsageBoard,
     /// Tower's usage folder: the probe's own row is hidden (doc/0043).
     usage_folder: ProbeFolder,
+    /// The usage cache shared with `tower usage` (doc/0054).
+    usage_cache: PathBuf,
     /// Local time for the usage texts; UTC in tests.
     pub clock: Clock,
     /// The workspace style's pane (doc/0045).
@@ -1723,6 +1726,7 @@ impl App {
                 path: usage::dir(&default_dir),
                 canonical: None,
             },
+            usage_cache: crate::usagecache::cache_path(&default_dir),
             clock: Clock::LOCAL,
             pane: workspace::PaneState::default(),
             open: open::OpenState::default(),
@@ -1742,6 +1746,7 @@ impl App {
         self.orchestrator_dir = orchestrator::dir(config_dir);
         self.templates_dir = templates::dir(config_dir);
         self.usage_folder = ProbeFolder::for_config_dir(config_dir);
+        self.usage_cache = crate::usagecache::cache_path(config_dir);
     }
 
     /// The templates folder (doc/0036).
@@ -5650,7 +5655,8 @@ impl App {
 
     /// The usage probes to start now: only while `[usage] show` is on,
     /// each account every `refresh_secs`, the first at once, one per
-    /// account and [`crate::usage::MAX_RUNNING`] in all at a time.
+    /// account and [`crate::usage::MAX_RUNNING`] in all at a time. Each job
+    /// first looks in the shared cache (doc/0054).
     pub fn start_usage(&mut self, now: Instant) -> Vec<Effect> {
         if !self.config.usage_show {
             return Vec::new();
@@ -5661,30 +5667,45 @@ impl App {
             .iter()
             .map(|a| a.name.as_str())
             .collect();
-        let due = self.usage.due(&names, now, self.config.usage_interval());
+        let interval = self.config.usage_interval();
+        let due = self.usage.due(&names, now, interval);
         due.iter()
             .filter_map(|name| self.config.account(name))
             .map(|account| {
                 Effect::ProbeUsage(UsageJob {
                     account: account.clone(),
                     dir: self.usage_folder.path.clone(),
+                    cache: self.usage_cache.clone(),
+                    interval,
+                    forced: self
+                        .usage
+                        .get(&account.name)
+                        .is_some_and(|a| a.forced_run()),
                 })
             })
             .collect()
     }
 
-    /// Records a finished usage probe: the folder's canonical path, so
-    /// the probe's row is recognised, and the result.
+    /// Records a finished usage job: the folder's canonical path, so the
+    /// probe's row is recognised, and the probe's result, the shared
+    /// cache's value, or a lock held by another process (asked again on a
+    /// later tick; doc/0054).
     pub fn usage_finished(
         &mut self,
         job: &UsageJob,
         folder: Option<PathBuf>,
-        result: Result<Probed, String>,
+        outcome: UsageOutcome,
     ) {
         if let Some(folder) = folder {
             self.usage_folder.canonical = Some(folder);
         }
-        self.usage_received(&job.account.name, result, Instant::now(), sidecar::now_ms());
+        let (now, now_ms) = (Instant::now(), sidecar::now_ms());
+        let account = &job.account.name;
+        match outcome {
+            UsageOutcome::Probed(result) => self.usage_received(account, result, now, now_ms),
+            UsageOutcome::Cached(entry) => self.usage.adopt(account, &entry, now, now_ms),
+            UsageOutcome::Busy => self.usage.busy(account, now),
+        }
     }
 
     /// Records `account`'s probe result as of `now` and wall-clock

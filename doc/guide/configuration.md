@@ -204,7 +204,8 @@ logs_follow_secs = 0
 
 `[usage] show = true` turns on the [plan usage](plan-usage.md) display;
 `[usage] refresh_secs` (default `300`, `60` to `3600`) is the time between one
-account's probes.
+account's probes. [`tower usage`](plan-usage.md#tower-usage) uses `refresh_secs` too, but
+works whether `show` is on or off.
 
 ```toml
 [usage]

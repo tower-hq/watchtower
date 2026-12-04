@@ -30,7 +30,11 @@
 //! is older than [`REFRESH_AFTER`]; a stated "rate limited until" time
 //! holds the next probe back. The last value is kept with its time; it is
 //! stale once older than twice the interval, when the last probe failed,
-//! or when Claude Code showed its last-known numbers.
+//! or when Claude Code showed its last-known numbers. Each probe goes
+//! through the cache and lock shared with `tower usage`
+//! ([`crate::usagecache`], doc/0054): a fresh cached value or a hold is
+//! taken instead ([`UsageBoard::adopt`]), a lock held elsewhere is asked
+//! again soon ([`UsageBoard::busy`]).
 //!
 //! Nothing here feeds the hand-off, the orchestrator or any automatic
 //! action (doc/0043): the values are only drawn.
@@ -79,6 +83,10 @@ pub const REFRESH_AFTER: Duration = Duration::from_secs(60);
 /// The most probes running at once, over all accounts: each one is a
 /// short-lived Claude Code process of a few hundred MB.
 pub const MAX_RUNNING: usize = 1;
+
+/// How long the TUI waits before it asks again for an account whose probe
+/// found the probe lock held by another process (doc/0054).
+pub const LOCK_RETRY: Duration = Duration::from_secs(5);
 
 /// The wait after "rate limited until" when the stated time cannot be
 /// read.
@@ -357,23 +365,32 @@ pub enum Level {
     Critical,
 }
 
-/// One limit of `usage_report.rate_limits.limits`.
-#[derive(Debug, Clone, PartialEq)]
+/// One limit of `usage_report.rate_limits.limits`. It (de)serializes for
+/// the shared cache ([`crate::usagecache`], doc/0054).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Limit {
     pub kind: LimitKind,
     /// `group`: `session` or `weekly` so far.
+    #[serde(default)]
     pub group: Option<String>,
     /// `percent` used, an integer or a float.
+    #[serde(default)]
     pub percent: Option<f64>,
     /// `resets_at`, Unix ms.
+    #[serde(default)]
     pub resets_at_ms: Option<i64>,
     /// `scope.model.display_name`.
+    #[serde(default)]
     pub model: Option<String>,
     /// `scope.surface`, when it is a string or names itself.
+    #[serde(default)]
     pub surface: Option<String>,
     /// `severity` as Claude Code spells it (`normal`, …).
+    #[serde(default)]
     pub severity: Option<String>,
     /// `is_active`.
+    #[serde(default)]
     pub active: Option<bool>,
 }
 
@@ -430,7 +447,8 @@ impl Limit {
 }
 
 /// `usage_report.rate_limits.extra_usage`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct ExtraUsage {
     pub enabled: bool,
     pub monthly_limit: Option<f64>,
@@ -464,7 +482,8 @@ impl ExtraUsage {
 }
 
 /// The plan's usage as Claude Code reported it.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct PlanUsage {
     /// In Claude Code's order.
     pub limits: Vec<Limit>,
@@ -484,13 +503,29 @@ impl PlanUsage {
 }
 
 /// "rate limited until …" in `/usage`'s text.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RateLimited {
     /// The time as stated, e.g. `10:40pm`.
+    #[serde(default)]
     pub stated: String,
     /// It, read in the local time zone, as Unix ms; `None` when it cannot
     /// be read.
+    #[serde(default)]
     pub until_ms: Option<i64>,
+}
+
+impl RateLimited {
+    /// How long the account's next probe waits, from wall-clock `now_ms`
+    /// with probes every `interval` (doc/0043): until the stated time, at
+    /// least `interval` and at most [`RATE_LIMIT_MAX`]; an unreadable time
+    /// waits [`RATE_LIMIT_FALLBACK`].
+    pub fn hold(&self, now_ms: i64, interval: Duration) -> Duration {
+        let wait = self.until_ms.map_or(RATE_LIMIT_FALLBACK, |until| {
+            Duration::from_millis(u64::try_from(until - now_ms).unwrap_or(0))
+        });
+        wait.clamp(interval.min(RATE_LIMIT_MAX), RATE_LIMIT_MAX)
+    }
 }
 
 /// What one probe found.
@@ -785,12 +820,32 @@ pub fn run_probe(
 
 // ---- the schedule ---------------------------------------------------------------------
 
-/// A probe to run (doc/0043).
+/// A probe to run (doc/0043), shared through the cache (doc/0054).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UsageJob {
     pub account: Account,
     /// The folder it runs in.
     pub dir: PathBuf,
+    /// The shared cache file ([`crate::usagecache::cache_path`]); its lock
+    /// is next to it.
+    pub cache: PathBuf,
+    /// `[usage] refresh_secs`.
+    pub interval: Duration,
+    /// `r` asked for it: a cached value counts as fresh only for
+    /// [`REFRESH_AFTER`].
+    pub forced: bool,
+}
+
+/// What became of a [`UsageJob`] (doc/0054).
+#[derive(Debug, Clone, PartialEq)]
+pub enum UsageOutcome {
+    /// The probe ran; its result is in the cache too.
+    Probed(Result<Probed, String>),
+    /// The cache held a value that is not due (or a hold): no probe ran.
+    Cached(crate::usagecache::Entry),
+    /// Another process holds the probe lock: no probe ran; try again on a
+    /// later tick.
+    Busy,
 }
 
 /// The last plan data of an account and when it came.
@@ -819,6 +874,8 @@ pub struct AccountUsage {
     started: Option<Instant>,
     running: bool,
     forced: bool,
+    /// The running probe was asked for by `r`.
+    forced_run: bool,
     not_before: Option<Instant>,
 }
 
@@ -847,6 +904,12 @@ impl AccountUsage {
     /// Whether a probe is running for the account.
     pub fn running(&self) -> bool {
         self.running
+    }
+
+    /// Whether the probe last started by [`UsageBoard::due`] was asked for
+    /// by `r`.
+    pub fn forced_run(&self) -> bool {
+        self.forced_run
     }
 
     /// What to show at wall-clock time `now_ms` with probes every
@@ -912,6 +975,7 @@ impl UsageBoard {
                     .is_none_or(|s| now.saturating_duration_since(s) >= interval);
             if due {
                 a.running = true;
+                a.forced_run = a.forced;
                 a.forced = false;
                 a.started = Some(now);
                 running += 1;
@@ -954,12 +1018,10 @@ impl UsageBoard {
         match result {
             Ok(p) => {
                 a.rate_limited = p.rate_limited.clone();
-                a.not_before = p.rate_limited.as_ref().map(|r| {
-                    let wait = r.until_ms.map_or(RATE_LIMIT_FALLBACK, |until| {
-                        Duration::from_millis(u64::try_from(until - now_ms).unwrap_or(0))
-                    });
-                    now + wait.clamp(interval.min(RATE_LIMIT_MAX), RATE_LIMIT_MAX)
-                });
+                a.not_before = p
+                    .rate_limited
+                    .as_ref()
+                    .map(|r| now + r.hold(now_ms, interval));
                 match p.usage {
                     Some(usage) => {
                         a.latest = Some(Snapshot {
@@ -983,6 +1045,61 @@ impl UsageBoard {
             }
             Err(err) => a.error = Some(err),
         }
+    }
+
+    /// Takes what the shared cache holds for `account` instead of probing
+    /// it (doc/0054): its value when newer than the board's own, its last
+    /// error and rate limit, and a hold written by another process. The
+    /// next probe is due one `interval` after the cache's last answer or
+    /// attempt, at `now` and wall-clock `now_ms`.
+    pub fn adopt(
+        &mut self,
+        account: &str,
+        entry: &crate::usagecache::Entry,
+        now: Instant,
+        now_ms: i64,
+    ) {
+        let a = self.accounts.entry(account.to_owned()).or_default();
+        a.running = false;
+        let own_ms = a.latest.as_ref().map(|s| s.at_ms);
+        let newer = entry.read_ms.is_some_and(|r| own_ms.is_none_or(|o| r > o));
+        if newer {
+            a.latest = entry.usage.clone().map(|usage| Snapshot {
+                usage,
+                at_ms: entry.read_ms.unwrap_or(now_ms),
+                last_known: entry.last_known,
+            });
+            a.no_plan = entry.no_plan;
+            a.error = entry.error.clone();
+            a.rate_limited = entry.rate_limited.clone();
+        } else if own_ms.is_none() {
+            a.error = entry.error.clone();
+            a.rate_limited = entry.rate_limited.clone();
+        }
+        a.answered = a.answered || entry.read_ms.is_some() || entry.error.is_some();
+        let back = |at_ms: i64| {
+            let age = Duration::from_millis(u64::try_from(now_ms - at_ms).unwrap_or(0));
+            now.checked_sub(age).unwrap_or(now)
+        };
+        let last = entry.read_ms.max(entry.attempt_ms);
+        if let Some(last) = last {
+            a.started = Some(back(last));
+        }
+        a.not_before = entry
+            .hold_until_ms
+            .filter(|h| *h > now_ms)
+            .map(|h| now + Duration::from_millis(u64::try_from(h - now_ms).unwrap_or(0)));
+    }
+
+    /// Another process held the probe lock (doc/0054): the account is
+    /// asked again after [`LOCK_RETRY`], without waiting a whole interval,
+    /// as `r` asked for it when `r` did.
+    pub fn busy(&mut self, account: &str, now: Instant) {
+        let a = self.accounts.entry(account.to_owned()).or_default();
+        a.running = false;
+        a.started = None;
+        a.forced = a.forced_run;
+        a.not_before = Some(now + LOCK_RETRY);
     }
 
     /// Forgets every value and schedule (`[usage] show` turned off), so a

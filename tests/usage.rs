@@ -532,6 +532,9 @@ fn the_app_probes_on_its_tick_while_usage_is_on() {
         UsageJob {
             account: app.config().account("main").unwrap().clone(),
             dir: usage::dir(tmp.path()),
+            cache: tmp.path().join("usage.json"),
+            interval: MIN,
+            forced: false,
         }
     );
     app.usage_received("main", ok(), now, NOON_MS);

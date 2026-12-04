@@ -56,7 +56,7 @@ use crate::settings::{FolderJob, FolderResult};
 use crate::sidecar::{self, LOCK_WAIT, Reloaded, SaveJob, Saved};
 use crate::subagents::{self, Subagent};
 use crate::templates::{TemplateList, TemplateLoad};
-use crate::usage::{self, Probed, UsageJob};
+use crate::usage::{UsageJob, UsageOutcome};
 
 /// A finished background job.
 #[derive(Debug)]
@@ -118,9 +118,10 @@ pub enum JobResult {
     /// The slash commands of an account and folder (doc/0042), boxed to
     /// keep the enum small.
     Commands(Box<CommandLoad>, CommandList),
-    /// A finished usage probe (doc/0043): the usage folder's canonical
-    /// path when it could be made, and what `/usage` reported.
-    Usage(UsageJob, Option<PathBuf>, Result<Probed, String>),
+    /// A finished usage job (doc/0043, doc/0054): the usage folder's
+    /// canonical path when it could be made, and what became of it: the
+    /// probe's result, the shared cache's value, or the lock held.
+    Usage(UsageJob, Option<PathBuf>, UsageOutcome),
 }
 
 impl JobResult {
@@ -177,8 +178,8 @@ impl JobResult {
                 app.commands_loaded(&load, list);
                 Vec::new()
             }
-            JobResult::Usage(job, folder, result) => {
-                app.usage_finished(&job, folder, result);
+            JobResult::Usage(job, folder, outcome) => {
+                app.usage_finished(&job, folder, outcome);
                 Vec::new()
             }
         }
@@ -241,15 +242,18 @@ impl Jobs {
         });
     }
 
-    /// Runs one usage probe (doc/0043). A worker that panics or cannot
+    /// Runs one usage job (doc/0043): the probe under the shared lock, or
+    /// the shared cache's value (doc/0054). A worker that panics or cannot
     /// start reports the probe as failed, so the account is probed again
     /// on its schedule.
     pub fn usage(&self, job: UsageJob) {
-        let fail = |job, err: CliError| JobResult::Usage(job, None, Err(err.to_string()));
+        let fail = |job, err: CliError| {
+            JobResult::Usage(job, None, UsageOutcome::Probed(Err(err.to_string())))
+        };
         self.launch("usage", job, fail, |runner, _, job| {
-            let (folder, result) =
-                usage::run_probe(runner, &job.account, &job.dir, usage::Clock::LOCAL);
-            JobResult::Usage(job, folder, result)
+            let (folder, outcome) =
+                crate::usagecache::run_job(runner, &job, crate::usage::Clock::LOCAL);
+            JobResult::Usage(job, folder, outcome)
         });
     }
 

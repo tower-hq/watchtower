@@ -42,7 +42,7 @@ rules; delete it to get tower's version.
 `tower status` polls every account once and prints the merged sessions as a short table;
 `tower status --json` prints them as JSON with `config` (the config file and whether it
 was found), `features` (what this tower can do for a program that drives it, such as
-`"open"` and `"open-solo"`, [0053](../0053-open-one-session.md)), `sessions` (id, name, folder, state, group, owning account and its command,
+`"open"`, `"open-solo"` and `"usage"`, [0053](../0053-open-one-session.md)), `sessions` (id, name, folder, state, group, owning account and its command,
 last change time, running subagents) and `errors` (accounts whose listing failed). The table starts with a
 `config: <path>` line. It reads `state.json` but never writes it, so it is safe to run next to a running
 tower. Exit code 0 when at least one account was listed, 1 when every listing failed, 2 for
@@ -110,3 +110,11 @@ tower open 1a2b3c4d --account alt    # a session whose account tower does not kn
   small. It is meant for an app that runs tower in a pane of its own, for example over
   `ssh -t host tower open <id> --solo`.
 - `tower open --help` prints its usage.
+
+## `tower usage`
+
+`tower usage [--json]` prints each account's plan limits for you or for a program that
+polls it; see [Plan usage](plan-usage.md#tower-usage). It is not one of the orchestrator's
+commands: inside a Claude Code session (where `CLAUDECODE` is set) it refuses with exit 4,
+and the orchestrator's instructions do not mention it
+([0054](../0054-usage-command.md)).

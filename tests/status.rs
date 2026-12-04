@@ -156,7 +156,7 @@ fn schema_fields_and_types() {
     assert_eq!(top, ["config", "errors", "features", "sessions"]);
     assert_eq!(report["errors"], json!([]));
     // What this tower can do, for a program that drives it (doc/0053).
-    assert_eq!(report["features"], json!(["open", "open-solo"]));
+    assert_eq!(report["features"], json!(["open", "open-solo", "usage"]));
     let config_file = setup.config_dir().join("config.toml");
     assert_eq!(
         report["config"],
@@ -755,7 +755,12 @@ fn status_has_no_usage_and_hides_the_probe_row() {
         "the probe row is hidden"
     );
     assert_eq!(sessions(&report).len(), all.len() - 1);
-    let text = String::from_utf8_lossy(&out.stdout);
+    // No usage fields: `usage` is only the name of `tower usage` among
+    // the features (doc/0054).
+    let mut rest = report.clone();
+    let features = rest.as_object_mut().unwrap().remove("features").unwrap();
+    assert!(features.as_array().unwrap().contains(&json!("usage")));
+    let text = rest.to_string();
     for needle in ["usage", "rate_limits", "percent"] {
         assert!(!text.contains(needle), "{needle:?} in {text}");
     }
