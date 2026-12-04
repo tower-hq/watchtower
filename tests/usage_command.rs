@@ -29,6 +29,14 @@ use watchtower::usagecmd;
 const MIN: Duration = Duration::from_secs(60);
 const HOUR_MS: i64 = 3_600_000;
 
+/// How long a call waits for a probe lock this process released to be free
+/// in fact. A child forked by another test's thread holds a copy of every
+/// open descriptor of this process, the lock's among them, until its exec,
+/// and an `flock` lasts until its last copy closes: on a loaded machine a
+/// call right after a release can still find the lock held and, as
+/// shipped, probe nothing.
+const LOCK_FREED: Duration = Duration::from_secs(5);
+
 /// A temp config dir and one fake per account: `main` (`claude`) and `alt`
 /// (`claude-alt`), each printing `fixture`.
 struct Setup {
@@ -81,6 +89,21 @@ impl Setup {
             Clock::UTC,
             now_ms(),
         )
+    }
+
+    /// [`Setup::refresh`] for a call that must probe, after a lock this
+    /// process held was released: again, after a short sleep, while it
+    /// probes nothing, for at most [`LOCK_FREED`].
+    fn refresh_probing(&self) -> (Cache, Vec<usagecmd::ErrorOut>) {
+        let before = self.probes();
+        let deadline = Instant::now() + LOCK_FREED;
+        loop {
+            let out = self.refresh();
+            if self.probes() != before || Instant::now() >= deadline {
+                return out;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     fn probes(&self) -> (usize, usize) {
@@ -283,7 +306,7 @@ fn a_call_probes_at_most_one_account_and_then_none() {
     );
     assert!(cache.accounts["main"].usage.is_some());
     assert!(!cache.accounts.contains_key("alt"));
-    let (cache, _) = setup.refresh();
+    let (cache, _) = setup.refresh_probing();
     assert_eq!(setup.probes(), (1, 1));
     assert!(cache.accounts["alt"].no_plan);
     // Both fresh: nothing runs.
@@ -313,7 +336,7 @@ fn a_failed_probe_is_not_retried_within_the_interval() {
         main.error.as_deref(),
         Some("/usage failed (exit 1): cannot reach the service")
     );
-    setup.refresh();
+    setup.refresh_probing();
     assert_eq!(setup.probes(), (1, 1), "alt next, main not again");
     setup.refresh();
     assert_eq!(setup.probes(), (1, 1));
@@ -328,8 +351,10 @@ fn a_held_lock_means_no_probe() {
     assert!(errors.is_empty());
     assert_eq!(cache, Cache::default());
     assert_eq!(setup.probes(), (0, 0));
+    // Free once every copy of its descriptor is closed: the next call
+    // probes.
     drop(held);
-    setup.refresh();
+    setup.refresh_probing();
     assert_eq!(setup.probes(), (1, 0));
 }
 
@@ -479,6 +504,20 @@ fn job(setup: &Setup, name: &str, forced: bool) -> UsageJob {
     }
 }
 
+/// [`usagecache::run_job`] after a lock this process held was released:
+/// again, after a short sleep, while it finds the lock held, for at most
+/// [`LOCK_FREED`].
+fn run_job_freed(job: &UsageJob) -> (Option<PathBuf>, UsageOutcome) {
+    let deadline = Instant::now() + LOCK_FREED;
+    loop {
+        let out = usagecache::run_job(&CliRunner::new(), job, Clock::UTC);
+        if out.1 != UsageOutcome::Busy || Instant::now() >= deadline {
+            return out;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 #[test]
 fn the_tuis_job_takes_a_fresh_cached_value_and_probes_a_due_one() {
     let setup = Setup::new("usage/plan.jsonl", "usage/plan.jsonl");
@@ -490,8 +529,7 @@ fn the_tuis_job_takes_a_fresh_cached_value_and_probes_a_due_one() {
     assert_eq!(outcome, UsageOutcome::Cached(main.clone()));
     assert_eq!(setup.probes(), (0, 0));
     // `r`: a value older than a minute is asked again.
-    let (folder, outcome) =
-        usagecache::run_job(&CliRunner::new(), &job(&setup, "main", true), Clock::UTC);
+    let (folder, outcome) = run_job_freed(&job(&setup, "main", true));
     assert!(
         matches!(outcome, UsageOutcome::Probed(Ok(_))),
         "{outcome:?}"
@@ -499,8 +537,7 @@ fn the_tuis_job_takes_a_fresh_cached_value_and_probes_a_due_one() {
     assert!(folder.is_some());
     assert_eq!(setup.probes(), (1, 0));
     // A due account is probed and its result written for `tower usage`.
-    let (_, outcome) =
-        usagecache::run_job(&CliRunner::new(), &job(&setup, "alt", false), Clock::UTC);
+    let (_, outcome) = run_job_freed(&job(&setup, "alt", false));
     assert!(matches!(outcome, UsageOutcome::Probed(Ok(_))));
     assert_eq!(setup.probes(), (1, 1));
     let cache = Cache::read(&setup.cache());
