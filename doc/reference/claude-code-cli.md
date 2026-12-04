@@ -3,7 +3,10 @@
 Verified against Claude Code 2.1.302 on 2026-10-18; facts marked 2.1.303 were verified
 with that version (renaming and hooks passed with `--settings` on 2026-10-19), and the
 [plan usage limits](#plan-usage-limits) with 2.1.312 on 2026-10-28, and
-[`respawn`](#restarting-a-session-claude-respawn) with 2.1.316 on 2026-10-31. Re-verify after upgrades.
+[`respawn`](#restarting-a-session-claude-respawn) with 2.1.316 on 2026-10-31, and
+[answering a permission prompt](#answering-a-permission-prompt-through-an-attach) and
+[sending to a live session](#sending-a-prompt-to-a-background-session) with 2.1.336 on
+2026-12-04. Re-verify after upgrades.
 
 This page collects the facts about Claude Code that Watchtower's design depends on. Each
 fact is marked:
@@ -46,6 +49,7 @@ Example accounts used throughout: `main` (command `claude`, config dir `~/.claud
 | `claude --bg [--name N] [--model M] [--permission-mode P] [--effort E] [--agent A] [--settings F] "task"` | Starts a background session in the current directory (the session's `cwd`). Prints `backgrounded · <id> · <name>` and hint lines on **stdout**; `Starting background service…`, printed first when the supervisor has to start, goes to **stderr**. In an untrusted folder it fails (exit 1, see [Permissions and trust](#permissions-and-trust)). An unknown `--model` name is **not** rejected: exit 0 and the normal `backgrounded` line, then the session ends in `state: failed`. | CLI help, verified |
 | `claude --version` | Prints `2.1.316 (Claude Code)` on stdout and exits 0. Starts no session. Used by the welcome window ([0048](../0048-first-run-welcome.md)). | verified (2.1.316) |
 | `claude --resume <sessionId> --bg ["prompt"]` | Continues a stopped session in the background under the **same id**. Prints on stderr e.g. `note: woke session 1a2b3c4d with its saved options (--name, --permission-mode, --model).`; the saved options are the flags given at the original dispatch (without `--permission-mode` there, the note lists only `(--name, --model)`; with `--settings` there, it lists `--settings` too and the hooks keep firing, 2.1.303). With a prompt, the prompt becomes the next turn. Without a prompt it exits 0, prints `backgrounded · <id> · <name> (idle — send a prompt to start)` on stdout, and the session sits idle and does not continue by itself (a `done` session keeps `state: done`, `status: idle`; one stopped mid-turn wakes `state: working`, `status: idle`; used by the hand-off without a prompt, [0033](../0033-hand-off-without-a-prompt.md)); a permission prompt pending before the stop is not shown again. If the session is already running, starts a copy under a new id and prints a `note:` line (wording in [Sending a prompt to a background session](#sending-a-prompt-to-a-background-session), 2.1.306). `--` before the prompt ends the options: a prompt starting with `-` is then taken as the prompt, and the session still wakes under its own id. On a stopped session, flags beyond `--bg` (e.g. `--name X`) or the short id in place of the full `sessionId` also start a copy instead of waking it; a prompt such as `"/rename X"` does not ([Renaming a session](#renaming-a-session), 2.1.303). | CLI help, verified (stopped case) |
+| `claude --resume <sessionId> "prompt"` (no `--bg`, in a terminal) | On a **live** background session: the prompt goes to that session under its own id (no copy), and the process then turns into `claude attach <id>` (same pid) and stays attached until closed. The prompt becomes the next turn on an idle session and is queued on a busy one or one waiting on a permission prompt. On a **stopped** background session it opens the conversation as a foreground interactive session instead (see [Sending a prompt to a background session](#sending-a-prompt-to-a-background-session)). Needs the folder it runs in to be trusted. | verified (2.1.336) |
 | `claude --resume` (no argument) | Opens the interactive session picker for the current folder (its worktree; background sessions marked `bg`). In the picker `Ctrl+A` shows every project on the machine, `Ctrl+W` every worktree of the repository, `Esc` leaves. Picking a conversation of a background session that is still running attaches to it (v2.1.285+); picking one of an unrelated project copies a `cd` and resume command to the clipboard instead of resuming. A conversation picked here starts in the permission mode a new session would, except plan mode. Picking an ended conversation opens it in the foreground; backgrounding it then starts a copy under a new session id (see [Attach and detach keys](#attach-and-detach-keys)). Used by `R` ([0019](../0019-resume-past-sessions.md)). | documented ([sessions](https://code.claude.com/docs/en/sessions)); ended case verified (2.1.303) |
 | `claude agents --json [--all] [--cwd <path>]` | Lists active sessions, interactive and background. `--all` adds completed background sessions, including sessions stopped with `claude stop`, which are missing without it; `--cwd` filters by directory. Needs no TTY. | documented ([agent view](https://code.claude.com/docs/en/agent-view)), verified |
 | `claude attach <id\|name>` | Attaches the terminal to a background session. Part of a name is accepted. Wakes a stopped session. | documented ([agent view](https://code.claude.com/docs/en/agent-view)), verified |
@@ -55,6 +59,15 @@ Example accounts used throughout: `main` (command `claude`, config dir `~/.claud
 | `claude -p --output-format stream-json --verbose --no-session-persistence --safe-mode "/usage"` | Runs `/usage` as a local command (no model turn) and prints the plan's usage, structured in `usage_report`; see [Plan usage limits](#plan-usage-limits). Used by [0043](../0043-plan-usage-display.md). | verified (2.1.312) |
 | `claude respawn <id>\|--all` | "Restart a background session (or all of them) so it picks up the current Claude binary." **Short id only**: a name gives `No job matching '<x>'`. Details in [Restarting a session](#restarting-a-session-claude-respawn). `--all` was not run. | CLI help; `<id>` verified (2.1.316) |
 | `claude daemon status\|logs\|stop [--any] [--keep-workers]` | Supervisor information (pid, version, socket dir, worker counts), its log, stopping it. `status` is text for people; see [Restarting a session](#restarting-a-session-claude-respawn) for what it says about versions. | CLI help, verified (2.1.316) |
+
+No command answers a permission prompt or sends a prompt to a live background session
+without a terminal (checked 2026-12-04 on 2.1.336: `claude --help`, `claude agents --help`,
+`claude attach --help`). The commands are `agents`, `attach`, `auth`, `auto-mode`, `doctor`,
+`gateway`, `import`, `install`, `logs`, `mcp`, `plugin`, `purge`, `respawn`, `rm`,
+`setup-token`, `stop`/`kill`, `ultrareview`, `update`; `agents` has options only, no
+subcommands. The nearest options do something else: `--permission-prompts host|none` only
+works with `--print` (who answers that run's own prompts), and `--remote-control` starts a new
+interactive session with Remote Control enabled. (CLI help)
 
 ### Option values
 
@@ -122,6 +135,8 @@ Observed `state` / `status` / `waitingFor` combinations (verified):
 |---|---|---|---|
 | Working on a turn | `working` | `busy` | — |
 | Writing command in `manual` mode (e.g. `touch <file>`); a read-only command such as `date` ran without a prompt | `blocked` | `waiting` | `permission prompt` |
+| Permission prompt answered "Yes" (the tool runs, 2.1.336; seen within 0.2–0.3 s) | `working` | `busy` | — |
+| Permission prompt answered "No" or `Esc`: the turn stops at "Interrupted · What should Claude do instead?" and stays so until the next prompt (2.1.336; seen within 0.8 s) | `working` | `idle` | — |
 | Question asked with the question tool | `blocked` | `waiting` | `input needed` |
 | Turn ended with a question in the reply (e.g. "What would you like to know?"), seen on the orchestrator session | `blocked` | `idle` | — |
 | Turn finished | `done` | `idle` | — |
@@ -305,6 +320,132 @@ Verified on 2.1.314 in WSL (2026-10-30), with `claude attach <id>` as the child 
 
 How Watchtower uses it: [0045](../0045-workspace-style.md).
 
+## Answering a permission prompt through an attach
+
+Verified with Claude Code 2.1.336 in WSL (2026-12-04): background sessions started with
+`--model haiku --permission-mode manual` in a trusted folder, listed as `state: blocked`,
+`status: waiting`, `waitingFor: "permission prompt"`; `claude attach <id>` run in tmux with
+`TERM=xterm-256color` and a clean environment, the screen read with `tmux capture-pane -p`.
+Only keys were sent, no mouse. Paths below are shortened to `~/workspace/demo`.
+
+**What the prompt looks like.** The dialog takes the place of the prompt box at the bottom of
+the screen: it starts with a full-width `─` rule and ends with the bottom rule that carries the
+session name (`──── <name> ─`); the conversation stays above it. A Bash prompt at 120 × 40
+(rules shortened; option 2 wrapped because the real folder path was longer):
+
+```
+────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Tip: auto mode handles these prompts for you — choose "switch to auto mode" below
+ Create empty a.txt and confirm it exists
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ touch a.txt && ls -l a.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and always allow access to ~/workspace/demo from this
+      project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt
+─────────────────────────────────────────────────────────────────── <name> ─
+```
+
+- Line by line: a title (`Bash command`), a bold tip (seen in `manual` mode), the model's
+  one-line description of the call (dim), the command between two `╌` rules, the question,
+  the numbered options, an empty line, the dim hint line. The title is bold and coloured.
+- A command too long for one line is shown with a `│ ` gutter on each of its lines, e.g.
+  `│ mkdir -p some/…/commands && touch` / `│ some/…/d.txt`.
+- The highlighted option has `❯` before its number (`" ❯ 1. Yes"`), the others three spaces
+  (`"   4. No"`). The number is dim, the highlighted label coloured.
+- The option list is not fixed. For this Bash call: `1. Yes`, `2. Yes, and always allow access
+  to <folder> from this project`, `3. Yes, and switch to auto mode · auto mode handles these
+  prompts for you`, `4. No`. For a longer command option 2 read `Yes, and don't ask again for
+  <command> and <command> commands in <folder>`. For the Write tool creating `b.txt` there
+  are three:
+
+  ```
+   Create file
+   b.txt
+  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+    1 hello
+  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+   Do you want to create b.txt?
+   ❯ 1. Yes
+     2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)
+     3. No
+  ```
+
+  So "No" is option 4 in one prompt and option 3 in another: find options by their label,
+  not by a fixed number. Every option other than "Yes" and "No" here writes a permission rule
+  or changes the session's permission mode.
+- Narrow (60 × 20), the same Bash prompt fills the whole screen and wraps:
+
+  ```
+   Tip: auto mode handles these prompts for you — choose
+   "switch to auto mode" below
+  …
+     2. Yes, and always allow access to <folder, first part>
+        <folder, rest> from
+        this project
+     3. Yes, and switch to auto mode · auto mode handles
+        these prompts for you
+     4. No
+
+   Esc to cancel · Tab to amend
+  ```
+
+  Prose wraps at spaces; a path or command too long for the line is cut mid-word (seen:
+  inside the folder path between two digits, and `…/fo` / `lder/…` inside a command). Continuation
+  lines of an option are indented by six spaces. The hint drops `ctrl+x r to report unwanted
+  prompt`.
+- When the dialog is taller than the screen, its top is cut off and a line `↑ 4 more lines`
+  appears above the hint. Seen at 60 × 20 with the long command: the screen began at the
+  description line; the title `Bash command` and the tip were not on screen. The question,
+  the options and the hint stayed visible.
+
+**Keys** (verified):
+
+| Key | Result |
+|---|---|
+| A digit (`send-keys -l 4`) | Chooses that option **at once**, no Enter needed, whatever is highlighted: with the highlight moved to 4, `1` chose "Yes". The dialog was gone within 0.1–0.15 s. |
+| `↓` / `↑` | Move the `❯` highlight only. |
+| `Enter` | Chooses the highlighted option (on a fresh dialog: 1, "Yes"). |
+| `Esc` | Same as "No": the call is not run, the turn shows `Did not run 1 call` and `⎿  Interrupted · What should Claude do instead?`. |
+| A digit with no dialog open | Typed into the prompt box as text (seen: `❯ 4`). |
+
+After an answer the listing changes within a second ([JSON listing](#json-listing-claude-agents---json)):
+"Yes" gives `working`/`busy` (0.2–0.3 s after the key), then `done`/`idle` when the turn
+ends; "No" or `Esc` gives `working`/`idle`, with no `waitingFor`, until the next prompt. A
+session that was told "No" twice declined a third identical request without asking, and
+ended its turn with `blocked`/`idle`.
+
+**Timing.** The dialog was on screen 0.17–0.22 s after `claude attach` started (three
+attaches, one of them the session's first, at 50 × 200 before). From a typed prompt to the
+dialog: about 1.9 s.
+
+**Size** (verified, read as in [0025](../0025-session-terminal-size-for-logs.md):
+`tty_nr` of the listed `pid`, then `stty size < /dev/pts/<n>`):
+
+- Before the first attach the session's terminal is 50 × 200. An attach resizes it to the
+  client's size.
+- A second client attaching at 60 × 20 while a 120 × 40 client was attached resized the
+  session to 60 × 20, and the first client then showed the 60 × 20 picture in its top-left
+  corner, the rest blank. When the second client closed (tmux session killed), the session
+  went back to 120 × 40 and repainted for the remaining client.
+- When the last client leaves, the size stays (seen: 40 × 120 after `Ctrl+Z`; 20 × 60 after a
+  lone 60 × 20 client left).
+- So a headless client that reads the size first and attaches at exactly that size changes
+  nothing for other clients. Reading it works on the worker `pid` from the listing; the
+  `/dev/pts` number is reused across sessions.
+
+**Text sent while the dialog is open.** A prompt sent with `claude --resume <sessionId>
+"text"` while the dialog was open did not reach the dialog: it was shown as a queued message
+above it, and became the next turn after the dialog was answered ("No" in the test). Keys typed
+into an attach while the dialog is open go to the dialog (digits choose options), so text must
+not be typed there.
+
 ## Renaming a session
 
 Verified with Claude Code 2.1.303 on Linux:
@@ -365,6 +506,46 @@ had finished a turn, `state: done`, `status: idle`):
   ([0044](../0044-orchestrator-starts-and-wakes-sessions.md)).
 - A session's `SendMessage` to another session arrives there as that
   agent's message, not as the user's prompt.
+
+**To a live session without `--bg`.** Verified with Claude Code 2.1.336 in WSL (2026-12-04),
+one account, `claude --resume <sessionId> "text"` run in a tmux pane (a pseudo-terminal) from
+the session's own folder, with a clean environment:
+
+- On a live, idle session (`done`/`idle`): no copy. The listing kept the same short id and
+  `pid` and showed `working`/`busy` within 0.7 s; the text was the next turn. The process
+  then turned into `claude attach <id>` (same pid, its command line changed) and stayed
+  attached, showing the session, until closed. It resizes the session like any attach.
+- Closing that client once the turn had started (tmux session killed, so `SIGHUP`) left the
+  turn running to its end (`working`/`busy` for 11 s more, then `done`/`idle`; `claude logs`
+  showed the end of the reply).
+- A two-line text arrived as one prompt (the session answered `2` when asked how many lines it
+  had). `-- "- reply with …\n--help -v"` arrived intact as the prompt, no option error, no copy.
+- On a **busy** session (mid-turn): the text was queued, shown under the running turn as
+  `❯ <text>` / `⎿  Queued · ctrl+x ctrl+s to send now`, with `Press up to edit queued
+  messages` in the prompt box. It ran as its own turn after the current one. The queue lives in
+  the session: a text queued this way, with the client closed right after `Queued` appeared,
+  still ran, and so did a second text queued from another attached client.
+- On a session **waiting on a permission prompt**: the text was queued above the dialog and did
+  not answer it; the dialog stayed, and after it was answered ("No") the text ran as the next
+  turn.
+- On a **stopped** background session (no `pid`): it did not wake the background session. It
+  opened the conversation as a **foreground interactive** session in that pseudo-terminal
+  (listed `kind: interactive`, no `id`, same `sessionId`), not with the session's saved
+  options: the footer showed `auto mode on` instead of `manual`, and an effort indicator `medium`. Closing
+  the client ended it; the background row stayed stopped. For a stopped session use
+  `--resume <sessionId> --bg "text"` (above).
+- From a folder the account has not trusted it shows the trust dialog first; declining printed
+  `Claude Code didn't start because this folder isn't trusted.` / `Run claude again and choose
+  Yes, or run it in another folder.` and exited **0**, with nothing sent. `claude attach` needs
+  no trust and works from any folder.
+
+**Typing into an attach instead.** In an attached client on an idle session, a bracketed paste
+(`ESC[200~`, the text with `CR` between lines, `ESC[201~`) followed by `Enter` was sent as one
+prompt: two lines arrived as one message (answer `2`), and a 30-line paste showed as
+`[Pasted text #1 +29 lines]` in the prompt box and arrived whole (answer `30`). On a busy
+session, paste and `Enter` queued the text the same way as above. While the prompt box is empty
+it may show a dim suggestion (seen: `try again`, and the previous prompt); it is not text in
+the box.
 
 How Watchtower uses it: [0040](../0040-quick-reply.md).
 
@@ -531,7 +712,9 @@ Documented ([cross-session messaging](https://code.claude.com/docs/en/cross-sess
 - A message can never approve a permission prompt.
 - A session in `bypassPermissions` mode holds inbound messages for approval.
 - There is no CLI way to reply to a session without attaching: `claude --resume <sessionId> "msg"`
-  sends the message and then attaches. (Verified separately: a **stopped** background session
+  sends the message and then attaches (verified on a live session, 2.1.336; on a stopped one it
+  opens the conversation in the foreground instead, see
+  [Sending a prompt to a background session](#sending-a-prompt-to-a-background-session)). (Verified separately: a **stopped** background session
   takes a prompt without an attach through `--resume <sessionId> --bg "msg"`; a live one gets a
   copy instead, see [Sending a prompt to a background session](#sending-a-prompt-to-a-background-session).)
 
@@ -890,6 +1073,7 @@ subscription; how Watchtower uses it: [0043](../0043-plan-usage-display.md).
 | `--resume <sessionId> --bg "/rename X"` (stopped session) | stdout `backgrounded · <id> · <old name>`; stderr `note: woke session <id> with its saved options (--name, --model).` | not captured | verified (2.1.303) |
 | `--resume <sessionId> --bg --name X` (stopped session) | stdout `backgrounded · <copy id> · X (idle — …)`; stderr `note: background session <id> keeps its own saved options, so the flags you passed started a copy as <copy id>. …` | not captured | verified (2.1.303) |
 | `/rename <name>` inside a session | `⎿  Session renamed to: <name>` | — | verified (2.1.303) |
+| `--resume <sessionId> "text"` (no `--bg`) from an untrusted folder, trust dialog declined | `Claude Code didn't start because this folder isn't trusted.` / `Run claude again and choose Yes, or run it in another folder.`; nothing sent | 0 | verified (2.1.336) |
 | `logs` on a stopped session | stderr `Couldn't read logs for <id> — job not found — it may have already exited`; empty stdout | 1 | verified |
 | `logs` with another account's command | `job not found` | not captured | verified (output) |
 
@@ -930,5 +1114,12 @@ subscription; how Watchtower uses it: [0043](../0043-plan-usage-display.md).
   session.
 - Effect of `leftArrowOpensAgents=false` (deliberately not tested, see
   [0016](../0016-do-not-change-claude-code-defaults.md)).
+- Answering a permission prompt (2.1.336, [section](#answering-a-permission-prompt-through-an-attach)):
+  dialogs of other tools (Edit, WebFetch, MCP tools, sandbox and worker requests), whether the
+  tip line shows in modes other than `manual`, `Tab to amend`, a subagent's prompt, and
+  whether `Enter` right after the attach can land before the dialog is drawn.
+- `claude --resume <sessionId> "text"` without `--bg` (2.1.336): with stdout not a terminal;
+  on a session waiting with `input needed`, or `failed`; with another account's command; with
+  the short id in place of the `sessionId`; how long it may take on a cold supervisor.
 - JSON fixtures for the values not yet observed: `state: stopped` and `waitingFor` values
   `sandbox request`, `worker request`, `dialog open`.
