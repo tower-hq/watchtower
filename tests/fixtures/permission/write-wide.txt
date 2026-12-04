@@ -1,0 +1,40 @@
+
+  Did not run 1 call
+  ⎿  $ touch a.txt && ls -l a.txt
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ Run touch a.txt with the Bash tool, then reply DONE.
+
+● I haven't created a.txt. The touch a.txt Bash call was rejected twice, and you interrupted the last attempt, so I
+  stopped rather than retry it a third time.
+
+  If you want the file created, you can either approve the Bash prompt when it appears, or run it yourself in this
+  session by typing ! touch a.txt in the prompt. Once it exists I'll confirm it and reply DONE.
+
+✻ Cooked for 4s · done 1:31 PM
+
+❯ I will approve it this time. Please run touch a.txt with the Bash tool now, then reply DONE.
+
+  Ran 1 shell command
+
+● DONE. a.txt now exists in the working directory as an empty file.
+
+✻ Worked for 4s · done 1:33 PM
+
+❯ Now use the Write tool (not Bash) to create b.txt containing the single line hello, then reply DONE.
+
+● Write(b.txt)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Create file
+ b.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+  1 hello
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Do you want to create b.txt?
+ ❯ 1. Yes
+   2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)
+   3. No
+
+ Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt
+─────────────────────────────────────────────────────────────────────────────────────────────────────── touch-demo-one ─

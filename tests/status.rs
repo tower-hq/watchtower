@@ -156,7 +156,10 @@ fn schema_fields_and_types() {
     assert_eq!(top, ["config", "errors", "features", "sessions"]);
     assert_eq!(report["errors"], json!([]));
     // What this tower can do, for a program that drives it (doc/0053).
-    assert_eq!(report["features"], json!(["open", "open-solo", "usage"]));
+    assert_eq!(
+        report["features"],
+        json!(["open", "open-solo", "usage", "answer", "send"])
+    );
     let config_file = setup.config_dir().join("config.toml");
     assert_eq!(
         report["config"],

@@ -53,6 +53,16 @@ pub enum Command {
     Usage { json: bool },
     /// `tower usage --help`: the usage of `tower usage` alone.
     UsageHelp,
+    /// `tower answer <id or name> (--option … | --show)`: answer a session's
+    /// permission prompt, or show it (doc/0055).
+    Answer(crate::answer::AnswerArgs),
+    /// `tower answer --help`.
+    AnswerHelp,
+    /// `tower send <id or name> (--text T | -- <text>)`: a session's next
+    /// prompt (doc/0055).
+    Send(crate::send::SendArgs),
+    /// `tower send --help`.
+    SendHelp,
 }
 
 /// The arguments of `tower dispatch` (doc/0044). Options left out take the
@@ -166,6 +176,9 @@ Usage: tower [--version | --help]
        tower wake <id or name> [--account <name>] [--text <text> | -- <text>]
        tower open <id or name> [--account <name>] [--solo]
        tower usage [--json]
+       tower answer <id or name> (--option <n|yes|no> [--expect <text>] | --show)
+                    [--account <name>]
+       tower send <id or name> [--account <name>] (--text <text> | -- <text>)
        tower update [--check | --version vX.Y.Z] [--force] [--allow-unsigned]
 
 A terminal UI over Claude Code background sessions.
@@ -193,6 +206,8 @@ Commands:
                  still running, owner unknown or another account)
   open           Start tower on one session; see `tower open --help`
   usage          Print each account's plan limits; see `tower usage --help`
+  answer         Answer a session's permission prompt; see `tower answer --help`
+  send           Send a session its next prompt; see `tower send --help`
   update         Replace this binary with the latest GitHub release, after
                  checking its signature, its checksum and that it runs
                  (also `--update`)
@@ -253,6 +268,12 @@ where
         ["wake", rest @ ..] => parse_wake(rest),
         ["open", rest @ ..] => parse_open(rest),
         ["usage", rest @ ..] => parse_usage(rest),
+        ["answer", rest @ ..] => {
+            crate::answer::parse_args(rest).map(|a| a.map_or(Command::AnswerHelp, Command::Answer))
+        }
+        ["send", rest @ ..] => {
+            crate::send::parse_args(rest).map(|a| a.map_or(Command::SendHelp, Command::Send))
+        }
         [one] => Err(format!("unknown argument `{one}`")),
         _ => Err("too many arguments".to_owned()),
     }
@@ -274,7 +295,7 @@ fn parse_status(rest: &[&str]) -> Result<Command, String> {
 /// `--flag value` or `--flag=value` for one of `flags`: the flag and its
 /// value, the value taken from `rest` (advancing it) when not inline.
 /// `None` when `arg` is none of the flags.
-fn option_value<'a>(
+pub(crate) fn option_value<'a>(
     arg: &'a str,
     flags: &[&'static str],
     rest: &mut std::slice::Iter<'_, &'a str>,
@@ -295,7 +316,7 @@ fn option_value<'a>(
 }
 
 /// Stores `value` in `slot`, refusing a second `flag`.
-fn set_once(slot: &mut Option<String>, flag: &str, value: &str) -> Result<(), String> {
+pub(crate) fn set_once(slot: &mut Option<String>, flag: &str, value: &str) -> Result<(), String> {
     if slot.is_some() {
         return Err(format!("`{flag}` given twice"));
     }

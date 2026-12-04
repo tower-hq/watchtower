@@ -1,0 +1,12 @@
+
+❯ Without using tools, write a 600-word story about a lighthouse keeper. End it with the word FIN.
+
+❯ Now reply with the single word QUEUED1, without using tools.
+  ⎿  Queued · ctrl+x ctrl+s to send now
+
+· Crafting… (0s · ↓ 50 tokens · thinking)
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────── touch-demo-one ─
+❯ Press up to edit queued messages
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ← 1 agent · esc to interrupt

@@ -61,6 +61,10 @@ pub const EXIT_UNTRUSTED: u8 = 3;
 /// process, an unknown or another owner, another tower's newer record, or
 /// no account could be listed.
 pub const EXIT_REFUSED: u8 = 4;
+/// `tower answer` and `tower send` (doc/0055): the session is not in a state
+/// for it (no permission prompt waiting, an option tower does not press, a
+/// text that would wait behind a dialog).
+pub const EXIT_STATE: u8 = 5;
 
 /// How often [`dispatch`] lists the account to learn the new session's
 /// `sessionId`, and the pause between tries.
@@ -68,13 +72,13 @@ const ID_LOOKUPS: usize = 3;
 const ID_LOOKUP_PAUSE: Duration = Duration::from_millis(300);
 
 /// Writes `tower: <text>` to `err`, every line printable.
-fn say(err: &mut dyn Write, text: &str) {
+pub(crate) fn say(err: &mut dyn Write, text: &str) {
     let lines: Vec<String> = text.lines().map(printable).collect();
     let _ = writeln!(err, "tower: {}", lines.join("\ntower: "));
 }
 
 /// The account named `name`, or a message naming the configured ones.
-fn account_named<'a>(config: &'a Config, name: &str) -> Result<&'a Account, String> {
+pub(crate) fn account_named<'a>(config: &'a Config, name: &str) -> Result<&'a Account, String> {
     config.account(name).ok_or_else(|| {
         let names: Vec<&str> = config.accounts.iter().map(|a| a.name.as_str()).collect();
         format!(
@@ -324,9 +328,9 @@ pub fn wake(
         },
         None => None,
     };
-    // Read before the listings, so a record another tower writes meanwhile
-    // shows as a change right before the wake (doc/0017 section 8).
-    let state_file = dirs.state_file();
+    // The state file is read before the listings, so a record another tower
+    // writes meanwhile shows as a change right before the wake (doc/0017
+    // section 8).
     let Polled {
         sidecar,
         warning,
@@ -357,11 +361,29 @@ pub fn wake(
             return EXIT_REFUSED;
         }
     };
+    run_wake(dirs, &sidecar, &merged.sessions, &plan, runner, out, err)
+}
+
+/// The wake of `tower wake` once it is planned (doc/0044): the check against
+/// another tower's newer record, `--resume … --bg`, the owner records, the
+/// result line and the exit code. `sidecar` is the state file as read before
+/// the listings, `sessions` the merged rows. `tower send` takes this path for
+/// a session without a live process (doc/0055).
+pub(crate) fn run_wake(
+    dirs: &Dirs,
+    sidecar: &Sidecar,
+    sessions: &[crate::merge::MergedSession],
+    plan: &wake::WakePlan,
+    runner: &CliRunner,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    let state_file = dirs.state_file();
     let request = &plan.request;
     // The record as this run planned with: the file's, with a short-id
     // record moved to the sessionId as the merge saw it.
     let mut adopted = sidecar.clone();
-    adopted.adopt_short_id_records(merged.sessions.iter().map(|m| &m.session));
+    adopted.adopt_short_id_records(sessions.iter().map(|m| &m.session));
     let recorded = adopted.owner_record(&request.session_id);
     let mut check = || -> Result<(), WakeError> {
         let Ok(now) = sidecar::read_owner(&state_file, &request.session_id) else {
@@ -452,21 +474,22 @@ pub fn wake(
     }
 }
 
-/// One look at every account, as `tower wake` and `tower open` take it.
-struct Polled {
+/// One look at every account, as `tower wake`, `tower open`, `tower answer`
+/// and `tower send` take it.
+pub(crate) struct Polled {
     /// The state file as read before the listings.
-    sidecar: Sidecar,
+    pub(crate) sidecar: Sidecar,
     /// Why it could not be read, when it could not.
-    warning: Option<String>,
+    pub(crate) warning: Option<String>,
     /// The merged rows, with the accounts that could not be listed.
-    merged: status::Merged,
+    pub(crate) merged: status::Merged,
 }
 
 /// Reads the state file, then polls every account once and merges as
 /// `tower status` does (doc/0044): the same owner rules, `/proc` evidence and
 /// the usage probe's row hidden. The resolver `tower wake` and `tower open`
-/// share (doc/0053).
-fn poll_merged(
+/// share (doc/0053), and `tower answer` and `tower send` (doc/0055).
+pub(crate) fn poll_merged(
     dirs: &Dirs,
     config: &Config,
     runner: &CliRunner,
@@ -502,11 +525,40 @@ pub fn missing_program<'a>(
 }
 
 /// The one line for an account whose command is not on `PATH`.
-fn not_on_path(account: &str, program: &str) -> String {
+pub(crate) fn not_on_path(account: &str, program: &str) -> String {
     format!(
         "account `{account}`: its command `{program}` is not found on PATH; give its full path \
          in the config, or add its folder to PATH"
     )
+}
+
+/// ` (not listed: alt)` for the accounts `merged` could not list, with
+/// `` (`claude-alt` not on PATH) `` after a name whose command is missing from
+/// `path`; empty when every account was listed (doc/0053). An account whose
+/// command is not on `PATH` fails to list like any other; the note says why.
+pub(crate) fn unlisted(
+    config: &Config,
+    merged: &status::Merged,
+    path: Option<&std::ffi::OsStr>,
+) -> String {
+    let names: Vec<String> = merged
+        .errors
+        .iter()
+        .map(|e| {
+            let missing = config
+                .account(&e.account)
+                .and_then(|a| missing_program(a, path));
+            match missing {
+                Some(program) => format!("{} (`{program}` not on PATH)", e.account),
+                None => e.account.clone(),
+            }
+        })
+        .collect();
+    if names.is_empty() {
+        String::new()
+    } else {
+        format!(" (not listed: {})", names.join(", "))
+    }
 }
 
 /// Why `tower open` stops before anything is drawn: the exit code and one
@@ -559,28 +611,7 @@ pub fn open_target(
             format!("no account could be listed ({})", why.join("; ")),
         ));
     }
-    let unlisted = || {
-        // An account whose command is not on `PATH` fails to list like any
-        // other; the note says why (doc/0053).
-        let names: Vec<String> = merged
-            .errors
-            .iter()
-            .map(|e| {
-                let missing = config
-                    .account(&e.account)
-                    .and_then(|a| missing_program(a, path));
-                match missing {
-                    Some(program) => format!("{} (`{program}` not on PATH)", e.account),
-                    None => e.account.clone(),
-                }
-            })
-            .collect();
-        if names.is_empty() {
-            String::new()
-        } else {
-            format!(" (not listed: {})", names.join(", "))
-        }
-    };
+    let unlisted = || unlisted(config, &merged, path);
     let m = wake::find(&merged.sessions, &args.session)
         .map_err(|e| OpenRefusal::new(EXIT_REFUSED, format!("{e}{}", unlisted())))?;
     let name = m.session.display_name();
@@ -616,7 +647,13 @@ pub fn open_target(
 
 /// Records `account` as the owner of `key` in the state file, with a
 /// warning when it cannot be saved.
-fn save_owner(path: &Path, key: &str, account: &str, source: AccountSource, err: &mut dyn Write) {
+pub(crate) fn save_owner(
+    path: &Path,
+    key: &str,
+    account: &str,
+    source: AccountSource,
+    err: &mut dyn Write,
+) {
     let mut loaded = Sidecar::load(path);
     if let Some(w) = loaded.warning.take() {
         say(err, &format!("warning: {w}"));

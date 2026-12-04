@@ -2,7 +2,7 @@
 //! parses arguments, loads config and state, and starts the TUI (in the
 //! welcome window with no config file, or for `tower setup`; on one session
 //! for `tower open`), or runs `tower status`, `tower dispatch`, `tower wake`,
-//! `tower usage` or `tower update` without it.
+//! `tower usage`, `tower answer`, `tower send` or `tower update` without it.
 
 use std::process::ExitCode;
 
@@ -39,6 +39,24 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Ok(Command::Usage { json }) => return usage(json),
+        Ok(Command::Answer(args)) => {
+            return converse("answer", |dirs, config, runner, host, out, err| {
+                watchtower::answer::answer(dirs, config, &args, runner, host, out, err)
+            });
+        }
+        Ok(Command::AnswerHelp) => {
+            print!("{}", watchtower::answer::USAGE);
+            return ExitCode::SUCCESS;
+        }
+        Ok(Command::Send(args)) => {
+            return converse("send", |dirs, config, runner, host, out, err| {
+                watchtower::send::send(dirs, config, &args, runner, host, out, err)
+            });
+        }
+        Ok(Command::SendHelp) => {
+            print!("{}", watchtower::send::USAGE);
+            return ExitCode::SUCCESS;
+        }
         // Handled above, before arguments that are not UTF-8 could panic.
         Ok(Command::Hook { .. }) => return ExitCode::SUCCESS,
         Ok(Command::Status { json }) => return status(json),
@@ -67,10 +85,15 @@ fn main() -> ExitCode {
             print!("{}", help_text());
             return ExitCode::SUCCESS;
         }
-        // `tower open` says what is wrong in one line, for the program that
-        // runs it (doc/0053).
-        Err(err) if raw.first().is_some_and(|a| a == "open") => {
-            eprintln!("tower: {}; see `tower open --help`", shown(&err));
+        // `tower open`, `answer` and `send` say what is wrong in one line,
+        // for the program that runs them (doc/0053, doc/0055).
+        Err(err)
+            if raw
+                .first()
+                .is_some_and(|a| a == "open" || a == "answer" || a == "send") =>
+        {
+            let command = raw.first().and_then(|a| a.to_str()).unwrap_or("open");
+            eprintln!("tower: {}; see `tower {command} --help`", shown(&err));
             return ExitCode::from(2);
         }
         // So does `tower usage`, which a client polls (doc/0054).
@@ -289,6 +312,61 @@ fn control(
     let mut out = std::io::stdout().lock();
     let mut err = std::io::stderr().lock();
     ExitCode::from(work(&dirs, &config, &runner, &mut out, &mut err))
+}
+
+/// `tower answer` and `tower send` (doc/0055): refused inside a Claude Code
+/// session (exit 4), then the config is loaded (exit 2 when it cannot be)
+/// and `work` runs with no terminal, a listing timeout that keeps the
+/// command within about 15 s, and the OS reads of this system. Every
+/// non-zero exit is one line on stderr.
+fn converse(
+    command: &str,
+    work: impl FnOnce(
+        &Dirs,
+        &Config,
+        &watchtower::cli::CliRunner,
+        &watchtower::answer::Host<'_>,
+        &mut dyn std::io::Write,
+        &mut dyn std::io::Write,
+    ) -> u8,
+) -> ExitCode {
+    use watchtower::control::{EXIT_REFUSED, EXIT_USAGE};
+    let one_line = |text: &str| watchtower::app::one_line(&shown(&text));
+    let claudecode = std::env::var_os("CLAUDECODE");
+    if let Some(refusal) = watchtower::answer::inside_claude_code(claudecode.as_deref(), command) {
+        eprintln!("tower: {}", one_line(&refusal));
+        return ExitCode::from(EXIT_REFUSED);
+    }
+    let Some(dirs) = Dirs::from_env() else {
+        eprintln!("tower: cannot determine the home directory (HOME is not set)");
+        return ExitCode::from(EXIT_USAGE);
+    };
+    let config = match Config::load(&dirs) {
+        Ok(config) => config,
+        Err(err) => {
+            eprintln!("tower: {}", one_line(&err.to_string()));
+            return ExitCode::from(EXIT_USAGE);
+        }
+    };
+    // Tests of a debug build may ask for longer bounds; a release build never
+    // reads the variable.
+    let patience_var = if cfg!(debug_assertions) {
+        std::env::var_os(watchtower::answer::PATIENCE_VAR)
+    } else {
+        None
+    };
+    let path = std::env::var_os("PATH");
+    let host = watchtower::answer::Host {
+        environ: &watchtower::merge::ProcEnviron,
+        terminal: &watchtower::merge::ProcEnviron,
+        path: path.as_deref(),
+        patience: watchtower::answer::test_patience(patience_var.as_deref()),
+    };
+    let runner = watchtower::cli::CliRunner::new()
+        .with_timeout(host.scaled(watchtower::answer::LISTING_TIMEOUT));
+    let mut out = std::io::stdout().lock();
+    let mut err = std::io::stderr().lock();
+    ExitCode::from(work(&dirs, &config, &runner, &host, &mut out, &mut err))
 }
 
 /// `tower hook` (doc/0029): records one Claude Code hook payload from stdin

@@ -186,7 +186,8 @@ fn help_lists_open_and_its_own_usage() {
         .skip_while(|l| !l.trim_start().starts_with("open "))
         .nth(1)
         .unwrap();
-    assert!(next.trim_start().starts_with("usage "), "{next}");
+    // (a command's name at two spaces, not a continuation row)
+    assert!(next.starts_with("  ") && !next.starts_with("   "), "{next}");
 
     for args in [&["open", "--help"][..], &["open", "aaaa1111", "-h"]] {
         let out = setup.run(args);

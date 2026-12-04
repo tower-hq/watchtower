@@ -1,0 +1,20 @@
+
+[38;5;153m────────────────────────────────────────────────────────────
+[39m [1m[38;5;153mBash command[0m[39m[49m
+ [1mTip: auto mode handles these prompts for you — choose [0m[39m[49m
+ [1m"switch to auto mode" below[0m[39m[49m
+ [38;5;246mCreate empty a.txt and confirm it exists[39m
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[39m touch a.txt && ls -l a.txt
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[39m Do you want to proceed?
+ [38;5;153m❯[39m [38;5;246m1. [38;5;153mYes[39m
+   [38;5;246m2. [39mYes, and always allow access to [1m/home/user/projects/d[0m[39m[49m
+      [1memo-app/services/billing-api/workers/queue-jobs[0m[39m[49m from
+      this project
+   [38;5;246m3. [39mYes, and switch to auto mode[38;5;246m · auto mode handles [39m
+      [38;5;246mthese prompts for you[39m
+   [38;5;246m4. [39mNo
+
+ [38;5;246mEsc to cancel · Tab to amend[39m
+[38;5;244m─────────────────────────────────────────── touch-demo-one ─

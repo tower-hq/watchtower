@@ -81,6 +81,10 @@
 //!   sessions from the command line (doc/0044).
 //! - [`wake`]: finding, checking and waking a session without a live
 //!   process for `tower wake` (doc/0044).
+//! - [`answer`] and [`send`]: `tower answer` and `tower send`, a session's
+//!   permission prompt answered and its next prompt sent from the command
+//!   line (doc/0055), with [`permission`], the dialog read from the screen,
+//!   and [`headless`], the PTY client nobody sees.
 //! - [`subagents`]: the observe-only hooks passed to sessions tower starts,
 //!   `tower hook`, and the per-session subagent files it keeps (doc/0029).
 
@@ -89,6 +93,7 @@ mod strenum;
 
 pub mod actions;
 pub mod activity;
+pub mod answer;
 pub mod app;
 pub mod args;
 pub mod attach;
@@ -104,6 +109,7 @@ pub mod embed;
 pub mod gitinfo;
 pub mod groups;
 pub mod handoff;
+pub mod headless;
 pub mod jobs;
 pub mod layout;
 pub mod listing;
@@ -113,11 +119,13 @@ pub mod logview;
 pub mod merge;
 pub mod orchestrator;
 pub mod paths;
+pub mod permission;
 pub mod poller;
 pub mod projects;
 pub mod ptysize;
 pub mod rename;
 pub mod reply;
+pub mod send;
 pub mod settings;
 pub mod shell;
 pub mod sidecar;

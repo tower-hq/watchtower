@@ -446,6 +446,14 @@ above it, and became the next turn after the dialog was answered ("No" in the te
 into an attach while the dialog is open go to the dialog (digits choose options), so text must
 not be typed there.
 
+**Through tower** (verified 2026-12-04, 2.1.336, one session started with `--model haiku
+--permission-mode manual`): `tower answer <id> --show` attached a session no client had
+attached yet at its 50 × 200, read the Bash dialog (four options, the description line and
+the command) in 0.4 s; `tower answer <id> --option yes --expect touch` pressed `1`, the tool
+ran, and the command ended in 0.6 s; the session's terminal stayed 50 × 200.
+
+How Watchtower uses it: [0055](../0055-answer-and-send.md).
+
 ## Renaming a session
 
 Verified with Claude Code 2.1.303 on Linux:
@@ -538,16 +546,28 @@ the session's own folder, with a clean environment:
   `Claude Code didn't start because this folder isn't trusted.` / `Run claude again and choose
   Yes, or run it in another folder.` and exited **0**, with nothing sent. `claude attach` needs
   no trust and works from any folder.
+- What the client shows (verified 2026-12-04, 2.1.336, from a headless PTY): `Sending your
+  prompt to the background session (<id>)…`, then `Sent your prompt to the background session
+  (<id>); opening it…`, then, about 0.45 s later, the session as an attach draws it. It
+  resizes the session's terminal to its own size as it opens (seen: 37 × 133 from a tmux
+  pane).
+- Closed (`SIGHUP`, PTY closed) right after the listing showed `working`/`busy`, while it
+  still showed `Sent your prompt …; opening it…`, it left the session's terminal at
+  **30 × 120** (rows × columns) instead of the size it had, which was also the client's (seen
+  twice: from 50 × 200 and from 37 × 133). Closed after the attach had drawn the session, the
+  size stayed (three times). The turn ran either way.
 
 **Typing into an attach instead.** In an attached client on an idle session, a bracketed paste
 (`ESC[200~`, the text with `CR` between lines, `ESC[201~`) followed by `Enter` was sent as one
 prompt: two lines arrived as one message (answer `2`), and a 30-line paste showed as
 `[Pasted text #1 +29 lines]` in the prompt box and arrived whole (answer `30`). On a busy
 session, paste and `Enter` queued the text the same way as above. While the prompt box is empty
-it may show a dim suggestion (seen: `try again`, and the previous prompt); it is not text in
-the box.
+it may show a dim suggestion (seen: `try again`, and the previous prompt; after prompts ending
+`OK`, `OK3`, `OK4`, it suggested the same prompt ending `OK5`); it is not text in the box.
 
-How Watchtower uses it: [0040](../0040-quick-reply.md).
+How Watchtower uses it: [0040](../0040-quick-reply.md) (the quick reply, `--bg`),
+[0055](../0055-answer-and-send.md) (`tower send`: `--bg` without a live process, without
+`--bg` in a headless PTY for a live idle or busy one).
 
 ## `/clear` in a background session
 

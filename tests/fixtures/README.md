@@ -103,6 +103,32 @@ taken from the repository's history unchanged (with the `{{TOWER}}` placeholder)
 They are not CLI captures: the tests check that an unedited file tower wrote from one of
 them is replaced by the current template, and that their hashes are listed.
 
+### `permission/` — the screen of `claude attach` and `claude --resume`
+
+Claude Code **2.1.336** in WSL, captured 2026-12-04 for `tower answer` and `tower send`
+([0055](../../doc/0055-answer-and-send.md)): background sessions started with `--model
+haiku --permission-mode manual`, the client run in tmux with `TERM=xterm-256color`,
+the screen saved with `tmux capture-pane -p` (`.txt`) or `capture-pane -p -e` (`.ansi`,
+with its colours; lines only, no cursor moves). The `--resume` screens come from a live
+session's `claude --resume <sessionId> "<text>"`.
+
+| File | Size (cols × rows) | What it shows |
+|---|---|---|
+| `bash-wide.txt` / `.ansi` | 120 × 40 | The Bash permission dialog for `touch a.txt && ls -l a.txt`: four options, option 2 wrapped. |
+| `bash-narrow.txt` / `.ansi` | 60 × 20 | The same dialog at 60 columns: the tip and options 2 and 3 wrap; the folder in option 2 is cut mid-word. |
+| `write-wide.txt` / `.ansi`, `write-narrow.txt` | 120 × 40, 60 × 20 | The Write tool creating `b.txt`: three options, "No" is 3. The conversation above holds an earlier refusal. |
+| `long-wide.txt` | 120 × 40 | A command too long for one row, shown with `│ ` gutters. |
+| `long-narrow.txt` | 60 × 20 | The same, taller than the screen: the top is cut off and `↑ 4 more lines` shows above the hint. |
+| `after-no.txt` | 120 × 40 | The session after "No": no dialog, the prompt box. |
+| `queued.txt` | 120 × 14 | A busy session with a text sent by `--resume` queued (`⎿  Queued · …`); cut down to its last rows. |
+| `trust.txt` | 120 × 40 | `--resume` from a folder the account has not trusted: the trust dialog. |
+
+Sanitized: the folder is `/home/user/projects/demo-app/services/billing-api/workers/queue-jobs`,
+as long as the real one so every wrap stays where it was (the narrow wrap of option 2
+moved inside a word); the untrusted folder is made up; the session names are
+`touch-demo-one` and `touch-demo-two`, as long as the real ones so the bottom rules keep
+their width; the plan name in the banner was changed.
+
 ### Exit codes
 
 | Command | Exit code | Source |

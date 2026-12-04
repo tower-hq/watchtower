@@ -36,8 +36,9 @@ use crate::subagents::{self, Subagent};
 /// What this tower can do beyond the commands every version has, for a
 /// program that drives it (doc/0053): `tower status --json` lists them as
 /// `features`. The one place they are kept: a new capability adds its name
-/// here, and its decision says so. `usage` is `tower usage` (doc/0054).
-pub const FEATURES: &[&str] = &["open", "open-solo", "usage"];
+/// here, and its decision says so. `usage` is `tower usage` (doc/0054);
+/// `answer` and `send` are `tower answer` and `tower send` (doc/0055).
+pub const FEATURES: &[&str] = &["open", "open-solo", "usage", "answer", "send"];
 
 /// Exit code when no account could be listed.
 pub const EXIT_ALL_FAILED: u8 = 1;
@@ -393,8 +394,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn features_name_open_solo_and_usage_once_each() {
-        assert_eq!(FEATURES, ["open", "open-solo", "usage"]);
+    fn features_name_each_capability_once() {
+        assert_eq!(FEATURES, ["open", "open-solo", "usage", "answer", "send"]);
         let report = Report {
             config: ConfigInfo {
                 path: "/home/user/.config/watchtower/config.toml".into(),
@@ -407,7 +408,7 @@ mod tests {
         let json: serde_json::Value = serde_json::from_str(&to_json(&report)).unwrap();
         assert_eq!(
             json["features"],
-            serde_json::json!(["open", "open-solo", "usage"])
+            serde_json::json!(["open", "open-solo", "usage", "answer", "send"])
         );
     }
 

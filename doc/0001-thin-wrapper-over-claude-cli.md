@@ -1,6 +1,6 @@
 # 0001. Thin wrapper over the Claude Code CLI
 
-- Status: Accepted · 2026-10-18 · `/proc` exception amended by [0025](0025-session-terminal-size-for-logs.md) · subagent hooks added by [0029](0029-tracking-subagents.md) · `git status` of a session's folder added by [0037](0037-git-summary-and-shell.md) · skill and command files and `plugin list --json` for the task field's suggestions added by [0042](0042-slash-command-suggestions.md) · the plan usage probe added by [0043](0043-plan-usage-display.md) · a PTY client for the opt-in workspace style allowed by [0045](0045-workspace-style.md) · process information per system by [0049](0049-supported-platforms.md)
+- Status: Accepted · 2026-10-18 · `/proc` exception amended by [0025](0025-session-terminal-size-for-logs.md) · subagent hooks added by [0029](0029-tracking-subagents.md) · `git status` of a session's folder added by [0037](0037-git-summary-and-shell.md) · skill and command files and `plugin list --json` for the task field's suggestions added by [0042](0042-slash-command-suggestions.md) · the plan usage probe added by [0043](0043-plan-usage-display.md) · a PTY client for the opt-in workspace style allowed by [0045](0045-workspace-style.md) · process information per system by [0049](0049-supported-platforms.md) · that client used headless, and the permission dialog read from its screen, by [0055](0055-answer-and-send.md)
 - Related: [reference](reference/claude-code-cli.md), [0002](0002-tech-stack-and-files.md), [0003](0003-accounts-and-session-ownership.md), [0005](0005-attach-and-detach.md), [0016](0016-do-not-change-claude-code-defaults.md), [0018](0018-account-groups-and-handoff-guard.md)
 
 ## Context
@@ -122,6 +122,9 @@ that command's output.
 *Amended by [0045](0045-workspace-style.md), for the opt-in workspace style only:* tower runs
 `<account command> attach <id>` in a pseudo-terminal it owns and draws its screen in
 a pane. It still supervises no session, and it never parses that screen for status.
+*Amended by [0055](0055-answer-and-send.md):* `tower answer` and `tower send` run the
+same client headless for a few seconds (`attach`, or `--resume` without `--bg`), and
+`tower answer` reads the permission dialog from its screen to press "Yes" or "No".
 
 Tower has no PTY handling, no process supervision, no tmux, no Agent SDK and no
 direct API calls, except that client. It does not read, write or refresh credentials.

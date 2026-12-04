@@ -1,0 +1,655 @@
+//! `tower answer` and `tower send` (doc/0055), as the real binary against a
+//! fake `claude`:
+//!
+//! - its `agents --json --all` prints a state file;
+//! - its `attach <id>` draws a sanitized capture of the permission dialog
+//!   (`tests/fixtures/permission/`), reads keys from its terminal in raw mode,
+//!   records them, and on a digit replaces the state file and clears the
+//!   dialog;
+//! - its `--resume <sessionId> [--bg] -- <text>` records its arguments and
+//!   replaces the state file; without `--bg` it draws a screen when one is
+//!   set (a queued text, the trust dialog) and stays, as the real one turns
+//!   into an attach.
+//!
+//! Nothing here starts a real `claude`. The session rows have a pid no Linux
+//! reaches, so the session's size falls back to 50 × 200. Every run has a
+//! clean environment without `CLAUDECODE`, except the test of that refusal.
+//!
+//! The fakes write the state file atomically (a copy, then a rename), so a
+//! listing never reads half of it. Every run sets `TOWER_TEST_PATIENCE` to
+//! [`PATIENCE`]: the fakes create files on every call, and on a machine whose
+//! disk is still writing out a fresh build such a call was seen to stall for
+//! seconds, past the 5 s listing timeout and the 3 s the dialog has to leave
+//! the screen. The two tests that wait for a bound to pass take that much
+//! longer.
+
+#[path = "support/fake_claude.rs"]
+mod fake_claude;
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+use fake_claude::{Fake, fixture_path, lock};
+use serde_json::Value;
+
+const ID: &str = "1a2b3c4d";
+const SID: &str = "1a2b3c4d-0000-4000-8000-000000000000";
+const NAME: &str = "touch-demo-one";
+/// How many times its usual bounds tower waits here.
+const PATIENCE: &str = "4";
+
+/// A live row: `status`, `state` and an optional `waitingFor`.
+fn live(status: &str, state: &str, waiting_for: Option<&str>) -> Option<String> {
+    let waiting = waiting_for
+        .map(|w| format!("\"waitingFor\": \"{w}\", "))
+        .unwrap_or_default();
+    Some(format!(
+        "\"pid\": 4194304, \"status\": \"{status}\", {waiting}\"state\": \"{state}\", "
+    ))
+}
+
+/// The session's row; `process` from [`live`], `None` for no live process.
+fn row(id: &str, name: &str, cwd: &Path, process: Option<String>) -> String {
+    let process = process.unwrap_or_else(|| "\"state\": \"done\", ".to_owned());
+    let sid = if id == ID {
+        SID.to_owned()
+    } else {
+        format!("{id}-0000-4000-8000-000000000000")
+    };
+    format!(
+        "{{{process}\"id\": \"{id}\", \"cwd\": \"{}\", \"kind\": \"background\", \
+         \"startedAt\": 1790000100000, \"sessionId\": \"{sid}\", \"name\": \"{name}\"}}",
+        cwd.display()
+    )
+}
+
+fn waiting(cwd: &Path) -> String {
+    row(
+        ID,
+        NAME,
+        cwd,
+        live("waiting", "blocked", Some("permission prompt")),
+    )
+}
+
+/// A temp home with one account, `main` (`claude`), the fake on `PATH`, and
+/// a session folder.
+struct Rig {
+    home: tempfile::TempDir,
+    work: tempfile::TempDir,
+    fake: Fake,
+}
+
+impl Rig {
+    fn new() -> Rig {
+        let home = tempfile::tempdir().unwrap();
+        let work = tempfile::tempdir().unwrap();
+        let t = home.path().display().to_string();
+        let body = format!(
+            r#"T='{t}'
+case "$1" in
+  agents) cat "$T/state.json" ;;
+  attach)
+    stty raw -echo 2>/dev/null
+    printf '\033[?1049h\033[H\033[2J'
+    sed 's/$/\r/' "$T/screen.ansi"
+    while :; do
+      k=$(dd bs=1 count=1 2>/dev/null)
+      [ -z "$k" ] && exit 0
+      printf '%s' "$k" >> "$T/keys"
+      case "$k" in
+        [0-9])
+          [ -f "$T/after.json" ] && cp "$T/after.json" "$T/state.json.$$" && mv "$T/state.json.$$" "$T/state.json"
+          printf '\033[H\033[2J  Running the command\r\n' ;;
+      esac
+    done ;;
+  --resume)
+    printf '%s\0' "$@" > "$T/resume.argv"
+    pwd -P > "$T/resume.cwd"
+    if [ "$3" = "--bg" ]; then
+      cp "$T/after.json" "$T/state.json.$$" && mv "$T/state.json.$$" "$T/state.json"
+      echo "backgrounded · {ID} · {NAME}"
+      echo "note: woke session {ID} with its saved options (--name, --model)." >&2
+      exit 0
+    fi
+    stty raw -echo 2>/dev/null
+    if [ -f "$T/resume.ansi" ]; then
+      printf '\033[?1049h\033[H\033[2J'
+      sed 's/$/\r/' "$T/resume.ansi"
+    fi
+    [ -f "$T/after.json" ] && cp "$T/after.json" "$T/state.json.$$" && mv "$T/state.json.$$" "$T/state.json"
+    while :; do
+      k=$(dd bs=1 count=1 2>/dev/null)
+      [ -z "$k" ] && exit 0
+      printf '%s' "$k" >> "$T/keys"
+    done ;;
+esac"#
+        );
+        let fake = {
+            let _guard = lock();
+            Fake::new("claude", &body)
+        };
+        let rig = Rig { home, work, fake };
+        std::fs::create_dir_all(rig.config_dir()).unwrap();
+        std::fs::write(
+            rig.config_dir().join("config.toml"),
+            "default_account = \"main\"\n[[accounts]]\nname = \"main\"\ncommand = \"claude\"\n",
+        )
+        .unwrap();
+        rig.state(&[]);
+        rig
+    }
+
+    fn config_dir(&self) -> PathBuf {
+        self.home.path().join(".config/watchtower")
+    }
+
+    fn cwd(&self) -> &Path {
+        self.work.path()
+    }
+
+    fn state(&self, rows: &[String]) {
+        let text = format!("[{}]", rows.join(","));
+        std::fs::write(self.home.path().join("state.json"), text).unwrap();
+    }
+
+    fn after(&self, rows: &[String]) {
+        let text = format!("[{}]", rows.join(","));
+        std::fs::write(self.home.path().join("after.json"), text).unwrap();
+    }
+
+    /// The screen `attach` draws.
+    fn screen(&self, fixture: &str) {
+        std::fs::copy(
+            fixture_path(&format!("permission/{fixture}")),
+            self.home.path().join("screen.ansi"),
+        )
+        .unwrap();
+    }
+
+    /// The screen `--resume` without `--bg` draws.
+    fn resume_screen(&self, fixture: &str) {
+        std::fs::copy(
+            fixture_path(&format!("permission/{fixture}")),
+            self.home.path().join("resume.ansi"),
+        )
+        .unwrap();
+    }
+
+    fn keys(&self) -> String {
+        std::fs::read_to_string(self.home.path().join("keys")).unwrap_or_default()
+    }
+
+    fn run_with(&self, args: &[&str], extra: &[(&str, &str)]) -> Output {
+        let path = format!("{}:/usr/bin:/bin", self.fake.dir.path().display());
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_tower"));
+        cmd.args(args)
+            .env_clear()
+            .env("HOME", self.home.path())
+            .env("XDG_CONFIG_HOME", self.home.path().join(".config"))
+            .env("PATH", path)
+            .env("TOWER_TEST_PATIENCE", PATIENCE)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        for (k, v) in extra {
+            cmd.env(k, v);
+        }
+        let out = cmd.output().unwrap();
+        assert!(
+            leftovers(self.fake.dir.path()).is_empty(),
+            "a fake client outlived tower"
+        );
+        out
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        self.run_with(args, &[])
+    }
+
+    /// Every call's arguments, in order.
+    fn calls(&self) -> Vec<Vec<String>> {
+        self.fake.all_argv()
+    }
+
+    /// The arguments and folder of the `--resume` call, recorded apart from
+    /// the listings that run beside it.
+    fn resume(&self) -> (Vec<String>, PathBuf) {
+        let argv = std::fs::read(self.home.path().join("resume.argv")).expect("--resume ran");
+        let mut args: Vec<String> = String::from_utf8(argv)
+            .unwrap()
+            .split('\0')
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(args.pop().as_deref(), Some(""));
+        let cwd = std::fs::read_to_string(self.home.path().join("resume.cwd")).unwrap();
+        (args, PathBuf::from(cwd.trim_end()))
+    }
+}
+
+/// Processes whose command line names `dir`: a fake client left running.
+fn leftovers(dir: &Path) -> Vec<String> {
+    let needle = dir.display().to_string();
+    let mut found = Vec::new();
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return found;
+    };
+    for entry in entries.flatten() {
+        let Ok(cmdline) = std::fs::read(entry.path().join("cmdline")) else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(&cmdline).replace('\0', " ");
+        if text.contains(&needle) {
+            found.push(text);
+        }
+    }
+    found
+}
+
+fn stdout(out: &Output) -> String {
+    String::from_utf8(out.stdout.clone()).unwrap()
+}
+
+/// The one stderr line of a non-zero exit, with nothing on stdout.
+fn refusal(out: &Output, code: i32) -> String {
+    assert_eq!(out.status.code(), Some(code), "{out:?}");
+    assert!(out.stdout.is_empty(), "{out:?}");
+    let err = String::from_utf8(out.stderr.clone()).unwrap();
+    assert_eq!(err.lines().count(), 1, "one line: {err}");
+    assert!(err.starts_with("tower: "), "{err}");
+    err
+}
+
+fn success(out: &Output) -> String {
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    stdout(out)
+}
+
+// ---- discovery ---------------------------------------------------------------
+
+#[test]
+fn help_lists_both_commands_and_their_usages() {
+    let rig = Rig::new();
+    let help = success(&rig.run(&["--help"]));
+    for (word, what) in [
+        ("answer ", "Answer a session's permission prompt"),
+        ("send ", "Send a session its next prompt"),
+    ] {
+        let line = help
+            .lines()
+            .find(|l| l.starts_with(&format!("  {word}")))
+            .unwrap_or_else(|| panic!("{word} under Commands: {help}"));
+        assert!(line.contains(what), "{line}");
+        // One line: the next command follows at once.
+        let next = help
+            .lines()
+            .skip_while(|l| !l.starts_with(&format!("  {word}")))
+            .nth(1)
+            .unwrap();
+        assert!(!next.starts_with("               "), "{next}");
+    }
+    assert!(help.contains("tower answer <id or name> (--option <n|yes|no>"));
+    assert!(
+        help.contains("tower send <id or name> [--account <name>] (--text <text> | -- <text>)")
+    );
+
+    let usage = success(&rig.run(&["answer", "--help"]));
+    assert!(
+        usage.starts_with("Usage: tower answer <id or name>"),
+        "{usage}"
+    );
+    assert!(usage.contains("--expect <text>") && usage.contains("--show"));
+    let usage = success(&rig.run(&["send", "demo", "-h"]));
+    assert!(
+        usage.starts_with("Usage: tower send <id or name>"),
+        "{usage}"
+    );
+    assert!(rig.calls().is_empty());
+}
+
+#[test]
+fn status_lists_both_features() {
+    let rig = Rig::new();
+    let out = success(&rig.run(&["status", "--json"]));
+    let report: Value = serde_json::from_str(&out).unwrap();
+    let features: Vec<&str> = report["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert!(
+        features.contains(&"answer") && features.contains(&"send"),
+        "{features:?}"
+    );
+}
+
+// ---- refusals before anything runs -------------------------------------------
+
+#[test]
+fn argument_errors_exit_2_with_one_line() {
+    let rig = Rig::new();
+    for (args, command) in [
+        (&["answer", "demo"][..], "answer"),
+        (&["answer", "demo", "--option", "maybe"], "answer"),
+        (&["answer", "demo", "--option", "1", "--show"], "answer"),
+        (&["answer", "demo", "--show", "--expect", "x"], "answer"),
+        (&["send", "demo"], "send"),
+        (&["send", "demo", "--text", "   "], "send"),
+        (&["send", "demo", "--text", "a", "--", "b"], "send"),
+    ] {
+        let err = refusal(&rig.run(args), 2);
+        assert!(
+            err.contains(&format!("see `tower {command} --help`")),
+            "{err}"
+        );
+    }
+    let err = refusal(
+        &rig.run(&["answer", ID, "--show", "--account", "nobody"]),
+        2,
+    );
+    assert!(err.contains("no account named `nobody`"), "{err}");
+}
+
+#[test]
+fn both_refuse_inside_a_claude_code_session() {
+    let rig = Rig::new();
+    rig.state(&[waiting(rig.cwd())]);
+    rig.screen("bash-wide.ansi");
+    for args in [
+        &["answer", ID, "--option", "yes"][..],
+        &["answer", ID, "--show"],
+        &["send", ID, "--text", "hello"],
+    ] {
+        let err = refusal(&rig.run_with(args, &[("CLAUDECODE", "1")]), 4);
+        assert!(err.contains("inside a Claude Code session"), "{err}");
+    }
+    assert!(rig.calls().is_empty(), "nothing ran");
+    assert_eq!(rig.keys(), "");
+    // An empty value is not a Claude Code session.
+    let out = rig.run_with(&["answer", ID, "--show"], &[("CLAUDECODE", "")]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+}
+
+#[test]
+fn answer_finds_one_session_with_a_prompt_or_says_why_not() {
+    let rig = Rig::new();
+    let cwd = rig.cwd();
+    rig.state(&[
+        row(ID, NAME, cwd, live("idle", "done", None)),
+        row(
+            "5e6f7a8b",
+            "twin",
+            cwd,
+            live("waiting", "blocked", Some("permission prompt")),
+        ),
+        row("9c8d7e6f", "twin", cwd, live("idle", "done", None)),
+        row("0a0b0c0d", "stopped-one", cwd, None),
+        row(
+            "0e0f0a0b",
+            "asking",
+            cwd,
+            live("waiting", "blocked", Some("input needed")),
+        ),
+    ]);
+    let err = refusal(&rig.run(&["answer", "nothing-here", "--show"]), 4);
+    assert!(
+        err.contains("no session with the id or name `nothing-here`"),
+        "{err}"
+    );
+    let err = refusal(&rig.run(&["answer", "twin", "--option", "yes"]), 4);
+    assert!(
+        err.contains("5e6f7a8b") && err.contains("9c8d7e6f"),
+        "{err}"
+    );
+    let err = refusal(&rig.run(&["answer", NAME, "--option", "yes"]), 5);
+    assert!(
+        err.contains("no permission prompt waiting (done/idle)"),
+        "{err}"
+    );
+    let err = refusal(&rig.run(&["answer", "stopped-one", "--show"]), 5);
+    assert!(err.contains("(done/no process)"), "{err}");
+    let err = refusal(&rig.run(&["answer", "0e0f0a0b", "--show"]), 5);
+    assert!(err.contains("(blocked/waiting/input needed)"), "{err}");
+    // Only listings ran: no attach.
+    assert!(rig.calls().iter().all(|a| a[0] == "agents"));
+}
+
+// ---- answering ---------------------------------------------------------------
+
+#[test]
+fn yes_presses_its_digit_alone_and_confirms() {
+    let rig = Rig::new();
+    rig.state(&[waiting(rig.cwd())]);
+    rig.after(&[row(ID, NAME, rig.cwd(), live("busy", "working", None))]);
+    rig.screen("bash-wide.ansi");
+    let out = success(&rig.run(&["answer", ID, "--option", "yes"]));
+    assert_eq!(out, format!("answered {ID} · {NAME}: 1. Yes\n"));
+    assert_eq!(rig.keys(), "1", "one digit, no Enter");
+    let attaches: Vec<_> = rig
+        .calls()
+        .into_iter()
+        .filter(|a| a[0] == "attach")
+        .collect();
+    assert_eq!(attaches, vec![vec!["attach".to_owned(), ID.to_owned()]]);
+}
+
+#[test]
+fn no_is_the_option_labelled_no_whatever_its_number() {
+    for (fixture, digit) in [("bash-wide.ansi", "4"), ("write-wide.ansi", "3")] {
+        let rig = Rig::new();
+        rig.state(&[waiting(rig.cwd())]);
+        rig.after(&[row(ID, NAME, rig.cwd(), live("idle", "working", None))]);
+        rig.screen(fixture);
+        let out = success(&rig.run(&["answer", NAME, "--option", "No"]));
+        assert_eq!(
+            out,
+            format!("answered {ID} · {NAME}: {digit}. No\n"),
+            "{fixture}"
+        );
+        assert_eq!(rig.keys(), digit, "{fixture}");
+    }
+}
+
+#[test]
+fn refuses_an_option_that_is_not_yes_or_no_or_not_shown() {
+    let rig = Rig::new();
+    rig.state(&[waiting(rig.cwd())]);
+    rig.after(&[row(ID, NAME, rig.cwd(), live("busy", "working", None))]);
+    rig.screen("bash-wide.ansi");
+    let err = refusal(&rig.run(&["answer", ID, "--option", "2"]), 5);
+    assert!(
+        err.contains("option 2 is \"Yes, and always allow access to /home/us …\""),
+        "{err}"
+    );
+    assert!(err.contains("tower answers only Yes or No (0016)"), "{err}");
+    let err = refusal(&rig.run(&["answer", ID, "--option", "3"]), 5);
+    assert!(
+        err.contains("option 3 is \"Yes, and switch to auto mode"),
+        "{err}"
+    );
+    let err = refusal(&rig.run(&["answer", ID, "--option", "7"]), 5);
+    assert!(err.contains("there is no option 7"), "{err}");
+    assert_eq!(rig.keys(), "", "nothing pressed");
+}
+
+#[test]
+fn expect_matches_across_wraps_and_gutters() {
+    let rig = Rig::new();
+    rig.state(&[waiting(rig.cwd())]);
+    rig.after(&[row(ID, NAME, rig.cwd(), live("busy", "working", None))]);
+    rig.screen("long-narrow.txt");
+    let out = success(&rig.run(&[
+        "answer",
+        ID,
+        "--option",
+        "1",
+        "--expect",
+        "touch some/rather/long/nested/folder/for/testing/the/wrapping/of/commands/d.txt",
+    ]));
+    assert_eq!(out, format!("answered {ID} · {NAME}: 1. Yes\n"));
+    assert_eq!(rig.keys(), "1");
+}
+
+#[test]
+fn expect_not_shown_presses_nothing() {
+    let rig = Rig::new();
+    rig.state(&[waiting(rig.cwd())]);
+    rig.screen("bash-wide.ansi");
+    let err = refusal(
+        &rig.run(&["answer", ID, "--option", "yes", "--expect", "rm -rf"]),
+        5,
+    );
+    assert!(err.contains("the prompt does not show `rm -rf`"), "{err}");
+    assert!(!err.contains("cut off"), "{err}");
+
+    // The title is above a prompt taller than the session's terminal.
+    rig.screen("long-narrow.txt");
+    let err = refusal(
+        &rig.run(&["answer", ID, "--option", "yes", "--expect", "Bash command"]),
+        5,
+    );
+    assert!(
+        err.contains("its top is cut off at the session's size"),
+        "{err}"
+    );
+    assert_eq!(rig.keys(), "", "nothing pressed");
+}
+
+#[test]
+fn show_prints_the_prompt_and_presses_nothing() {
+    let rig = Rig::new();
+    rig.state(&[waiting(rig.cwd())]);
+    rig.screen("write-wide.ansi");
+    let out = success(&rig.run(&["answer", ID, "--show"]));
+    let shown: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(shown["id"], ID);
+    assert_eq!(shown["sessionId"], SID);
+    assert_eq!(shown["name"], NAME);
+    assert_eq!(shown["account"], "main");
+    assert_eq!(shown["question"], "Do you want to create b.txt?");
+    assert_eq!(shown["cutOff"], false);
+    assert_eq!(shown["lines"][0], "Create file");
+    assert_eq!(shown["lines"][1], "b.txt");
+    let options = shown["options"].as_array().unwrap();
+    assert_eq!(options.len(), 3);
+    assert_eq!(options[0]["number"], 1);
+    assert_eq!(options[0]["label"], "Yes");
+    assert_eq!(options[0]["pressable"], true);
+    assert_eq!(options[1]["pressable"], false);
+    assert_eq!(options[2]["label"], "No");
+    assert_eq!(options[2]["pressable"], true);
+    assert_eq!(rig.keys(), "");
+
+    rig.screen("long-narrow.txt");
+    let out = success(&rig.run(&["answer", ID, "--show"]));
+    let shown: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(shown["cutOff"], true);
+}
+
+#[test]
+fn a_screen_without_the_prompt_fails_without_a_key() {
+    let rig = Rig::new();
+    rig.state(&[waiting(rig.cwd())]);
+    rig.screen("queued.txt");
+    let err = refusal(&rig.run(&["answer", ID, "--option", "yes"]), 1);
+    assert!(
+        err.contains("no permission prompt showed on its screen"),
+        "{err}"
+    );
+    assert_eq!(rig.keys(), "");
+}
+
+#[test]
+fn an_answer_the_listing_does_not_show_is_not_confirmed() {
+    let rig = Rig::new();
+    rig.state(&[waiting(rig.cwd())]);
+    // The listing keeps the prompt waiting after the key.
+    rig.after(&[waiting(rig.cwd())]);
+    rig.screen("bash-wide.ansi");
+    let err = refusal(&rig.run(&["answer", ID, "--option", "yes"]), 1);
+    assert!(err.contains("still shows it waiting"), "{err}");
+    assert_eq!(rig.keys(), "1");
+}
+
+// ---- sending -----------------------------------------------------------------
+
+#[test]
+fn send_wakes_a_stopped_session_as_wake_does() {
+    let rig = Rig::new();
+    rig.state(&[row(ID, NAME, rig.cwd(), None)]);
+    rig.after(&[row(ID, NAME, rig.cwd(), live("busy", "working", None))]);
+    let out = success(&rig.run(&["send", NAME, "--text", "  rebase on main  "]));
+    assert_eq!(
+        out,
+        format!("woke {ID} · {NAME} under main · with your text as its next prompt\n")
+    );
+    let (args, cwd) = rig.resume();
+    assert_eq!(args, ["--resume", SID, "--bg", "--", "rebase on main"]);
+    assert_eq!(cwd, std::fs::canonicalize(rig.cwd()).unwrap());
+}
+
+#[test]
+fn send_refuses_a_session_waiting_on_a_prompt() {
+    let rig = Rig::new();
+    rig.state(&[waiting(rig.cwd())]);
+    let err = refusal(&rig.run(&["send", ID, "--text", "hello"]), 5);
+    assert!(
+        err.contains("is waiting on a permission prompt; answer it first"),
+        "{err}"
+    );
+    assert!(rig.calls().iter().all(|a| a[0] == "agents"));
+}
+
+#[test]
+fn send_to_an_idle_session_resumes_it_without_bg() {
+    let rig = Rig::new();
+    rig.state(&[row(ID, NAME, rig.cwd(), live("idle", "done", None))]);
+    rig.after(&[row(ID, NAME, rig.cwd(), live("busy", "working", None))]);
+    rig.resume_screen("after-no.txt");
+    let out = success(&rig.run(&["send", ID, "--", "-v", "now line two"]));
+    assert_eq!(
+        out,
+        format!("sent to {ID} · {NAME} under main · its next prompt\n")
+    );
+    let (args, cwd) = rig.resume();
+    assert_eq!(args, ["--resume", SID, "--", "-v now line two"]);
+    assert_eq!(cwd, std::fs::canonicalize(rig.cwd()).unwrap());
+    assert_eq!(rig.keys(), "", "nothing typed into it");
+}
+
+#[test]
+fn send_to_a_busy_session_reports_it_queued() {
+    let rig = Rig::new();
+    let busy = row(ID, NAME, rig.cwd(), live("busy", "working", None));
+    rig.state(std::slice::from_ref(&busy));
+    rig.after(&[busy]);
+    rig.resume_screen("queued.txt");
+    let out = success(&rig.run(&["send", ID, "--text", "and then this"]));
+    assert_eq!(
+        out,
+        format!("sent to {ID} · {NAME} under main · queued after the current turn\n")
+    );
+    assert_eq!(rig.resume().0, ["--resume", SID, "--", "and then this"]);
+}
+
+#[test]
+fn send_closes_a_trust_dialog_without_answering_it() {
+    let rig = Rig::new();
+    rig.state(&[row(ID, NAME, rig.cwd(), live("idle", "done", None))]);
+    rig.resume_screen("trust.txt");
+    let err = refusal(&rig.run(&["send", ID, "--text", "hello"]), 1);
+    assert!(err.contains("main has not trusted"), "{err}");
+    assert!(err.contains("nothing was sent"), "{err}");
+    assert_eq!(rig.keys(), "", "the dialog was not answered");
+}
+
+#[test]
+fn send_refuses_a_folder_that_is_gone() {
+    let rig = Rig::new();
+    let gone = rig.home.path().join("no-such-folder");
+    rig.state(&[row(ID, NAME, &gone, live("idle", "done", None))]);
+    let err = refusal(&rig.run(&["send", ID, "--text", "hello"]), 4);
+    assert!(err.contains("no longer exists"), "{err}");
+    assert!(rig.calls().iter().all(|a| a[0] == "agents"));
+}

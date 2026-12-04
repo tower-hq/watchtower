@@ -1,6 +1,6 @@
 # The orchestrator and the `tower` commands
 
-The orchestrator session, and the commands that report on and start sessions without the TUI. Back to the [README](../../README.md).
+The orchestrator session, and the commands that report on, start, answer and send to sessions without the TUI. Back to the [README](../../README.md).
 
 ## The orchestrator
 
@@ -9,7 +9,9 @@ one under `default_account` in `~/.config/watchtower/orchestrator/` with permiss
 `auto`, then attaches. It is started only when you press `o`, so it costs nothing until
 then. It reports and relays: it runs `tower status --json` and `claude logs`, and uses
 Claude Code's cross-session messaging to ask other sessions questions. It does not answer
-prompts or approve permissions ([0010](../0010-orchestrator.md)).
+prompts or approve permissions ([0010](../0010-orchestrator.md)), and it cannot run `tower
+answer` or `tower send`: tower refuses both inside any Claude Code session
+([0055](../0055-answer-and-send.md)).
 
 Only when you explicitly ask, it starts a session with `tower dispatch` or wakes a stopped
 one with `tower wake`: it first states the project, account, name and the exact task text
@@ -42,7 +44,7 @@ rules; delete it to get tower's version.
 `tower status` polls every account once and prints the merged sessions as a short table;
 `tower status --json` prints them as JSON with `config` (the config file and whether it
 was found), `features` (what this tower can do for a program that drives it, such as
-`"open"`, `"open-solo"` and `"usage"`, [0053](../0053-open-one-session.md)), `sessions` (id, name, folder, state, group, owning account and its command,
+`"open"`, `"open-solo"`, `"usage"`, `"answer"` and `"send"`, [0053](../0053-open-one-session.md), [0054](../0054-usage-command.md), [0055](../0055-answer-and-send.md)), `sessions` (id, name, folder, state, group, owning account and its command,
 last change time, running subagents) and `errors` (accounts whose listing failed). The table starts with a
 `config: <path>` line. It reads `state.json` but never writes it, so it is safe to run next to a running
 tower. Exit code 0 when at least one account was listed, 1 when every listing failed, 2 for
@@ -118,3 +120,43 @@ polls it; see [Plan usage](plan-usage.md#tower-usage). It is not one of the orch
 commands: inside a Claude Code session (where `CLAUDECODE` is set) it refuses with exit 4,
 and the orchestrator's instructions do not mention it
 ([0054](../0054-usage-command.md)).
+
+## `tower answer` and `tower send`
+
+Two commands answer a session's permission prompt and send a session its next prompt, for
+you or for a program on another machine that runs tower over SSH
+([0055](../0055-answer-and-send.md)):
+
+```sh
+tower answer fix-flaky-test --show                         # the prompt as JSON; presses nothing
+tower answer 1a2b3c4d --option yes --expect 'touch a.txt'  # presses its "Yes"
+tower answer 1a2b3c4d --option no                          # presses its "No"
+tower send fix-flaky-test -- 'rebase on main'              # its next prompt
+```
+
+- The session is found as `tower wake` and `tower open` find it, and every command runs
+  with its owner's command; `--account` is only for a session whose account is unknown.
+- **Not from inside Claude Code.** With `CLAUDECODE` set, as in every Claude Code session,
+  both refuse with exit 4, so no agent, the orchestrator included, answers or prompts
+  another session by accident. Run them from your own terminal.
+- `tower answer` works only while the session waits on a permission prompt. It attaches in
+  a terminal nobody sees, at the session's own size, reads the prompt from the screen and
+  presses the option's digit alone, never `Enter` or `Esc`. **It presses only an option
+  labelled exactly "Yes" or "No"** (`--option yes`, `no`, or its number): the others write a
+  permission rule or change the session's permission mode, which tower never does.
+  `--expect` presses only when the prompt shows that text, whitespace ignored. It waits until
+  the prompt is gone from the screen and from the session list, then detaches. `--show`
+  prints the prompt's text, question and options (each with `pressable`) as JSON.
+- `tower send` takes the text with `--text` or after `--`. A session that is not running
+  is woken with it, exactly as `tower wake --text` does. A running, idle session gets it as
+  its next prompt and a busy one queues it after the current turn: tower runs `claude
+  --resume <sessionId> -- <text>` in the session's folder in a hidden terminal and closes
+  it once the session has the text. A session waiting on a prompt or a question is
+  refused: answer it first. If Claude Code asks to trust the folder, tower answers nothing
+  and fails.
+- Exit codes: 0 done, 1 failed or not confirmed, 2 bad arguments or config, 3 folder not
+  trusted (a session `tower send` wakes), 4 refused (not found, several, owner, inside Claude
+  Code, the folder gone), 5 not in a state for it (no prompt waiting, an option other than
+  Yes or No, `--expect` not shown, a session waiting on a dialog). Every failure is one line
+  on stderr, except that a woken session's says what `tower wake` says. `--help` after
+  either prints its usage.

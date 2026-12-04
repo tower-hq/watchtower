@@ -1,0 +1,20 @@
+ Create nested directory and touch d.txt file
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ mkdir -p some/rather/long/nested/folder/for/testing/the/
+ │ wrapping/of/commands && touch some/rather/long/nested/fo
+ │ lder/for/testing/the/wrapping/of/commands/d.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don't ask again for mkdir -p some/rather/lon
+      g/nested/folder/for/testing/the/wrapping/of/commands
+      and touch some/rather/long/nested/folder/for/testing/
+      the/wrapping/of/commands/d.txt commands in
+      /home/user/projects/demo-app/services/billing-api/
+      workers/queue-jobs
+   3. Yes, and switch to auto mode · auto mode handles
+      these prompts for you
+   4. No
+ ↑ 4 more lines
+ Esc to cancel · Tab to amend
+─────────────────────────────────────────── touch-demo-two ─
