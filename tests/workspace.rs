@@ -958,9 +958,11 @@ const PANE_Y: u16 = 2;
 #[test]
 fn mouse_events_go_on_clamped_and_only_while_the_mode_is_on() {
     let (mut tower, id, _pid) = attached(Options {
-        on_attach: b"\x1b[?1000;1002;1003;1006h".to_vec(),
+        on_attach: b"\x1b[?1000;1002;1003;1006hMOUSE ON\r\n".to_vec(),
         ..Options::default()
     });
+    // `ATTACHED` shows before the client asks for the mouse; this after.
+    tower.wait_screen("MOUSE ON");
     assert!(tower.wrote(b"\x1b[?1000h"), "capture is on in this style");
     // A click on the pane gives it the keys and goes on, in its coordinates.
     tower.send(&mouse(0, PANE_X + 2, PANE_Y + 1, 'M'));
@@ -1289,14 +1291,16 @@ const WHEEL_UP: u8 = 64;
 /// find; the shell's pid.
 fn shell_printing(tower: &mut Tower, line: &str) -> i32 {
     let pid = shell_terminal(tower);
-    // The command line shows the octal form, so only the output has the text.
-    let typed: String = line
-        .chars()
-        .map(|c| format!("\\{:03o}", c as u32))
-        .collect();
-    tower.send(format!("printf '{typed}\\n'\r").as_bytes());
+    tower.send(format!("printf '{}\\n'\r", octal(line)).as_bytes());
     wait_found(tower, line);
     pid
+}
+
+/// `text` in `printf`'s octal escapes, ASCII only. The shell echoes the
+/// command line before it runs it, so a test that waits for a program's
+/// output types it this way: only the output then has the text.
+fn octal(text: &str) -> String {
+    text.bytes().map(|b| format!("\\{b:03o}")).collect()
 }
 
 #[test]
@@ -1377,15 +1381,19 @@ fn a_program_asking_for_the_mouse_gets_it_and_tower_selects_nothing() {
     let (mut tower, _id, _client) = attached(Options::default());
     shell_printing(&mut tower, "text under a program");
     let mice = tower.tower_dir().join("mice");
+    // `MOUSE ON` shows once the mode is on and `stty` has run, and the events
+    // then wait in the terminal for `cat`. Typed in octal: the echo of the
+    // command line can show well before it runs, and must not match.
     tower.send(
         format!(
-            "stty raw -echo; printf '\\033[?1002;1006h\\033[1;1HMOUSE ON\\n'; exec cat > '{}'\r",
+            "stty raw -echo; printf '\\033[?1002;1006h\\033[1;1H{}\\n'; exec cat > '{}'\r",
+            octal("MOUSE ON"),
             mice.display()
         )
         .as_bytes(),
     );
-    wait_found(&tower, "MOUSE ON");
-    let (row, col) = find(&tower, "MOUSE ON").unwrap();
+    let (row, col) = wait_found(&tower, "MOUSE ON");
+    assert_eq!((row, col), (PANE_Y - 1, PANE_X - 1), "the program's output");
     drag_cells(&mut tower, (row, col), (row, col + 4));
     tower.send(&mouse(WHEEL_UP, col + 1, row + 1, 'M'));
     tower.send(b"!");
