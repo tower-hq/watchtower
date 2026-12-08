@@ -122,12 +122,22 @@ session's `claude --resume <sessionId> "<text>"`.
 | `after-no.txt` | 120 × 40 | The session after "No": no dialog, the prompt box. |
 | `queued.txt` | 120 × 14 | A busy session with a text sent by `--resume` queued (`⎿  Queued · …`); cut down to its last rows. |
 | `trust.txt` | 120 × 40 | `--resume` from a folder the account has not trusted: the trust dialog. |
+| `hook-wide.txt` / `.ansi` | 120 × 40 | **2.1.339**, auto mode: a Bash prompt a `PreToolUse` hook asked for (`permissionDecision: "ask"`, reason `check by hand`): two options, the reason in a `│ ` gutter, the hint ending with `Esc to cancel`. |
+| `hook-narrow.txt` / `.ansi` | 60 × 20 | The same at 60 columns: hint `Tab to amend · Esc to cancel`. |
+| `plain-wide.txt` | 120 × 40 | **2.1.339**, manual mode: a plain Bash prompt for `touch b.txt`, four options, no `Tip:` row, the hint ending with `Esc to cancel`. |
 
 Sanitized: the folder is `/home/user/projects/demo-app/services/billing-api/workers/queue-jobs`,
 as long as the real one so every wrap stays where it was (the narrow wrap of option 2
 moved inside a word); the untrusted folder is made up; the session names are
 `touch-demo-one` and `touch-demo-two`, as long as the real ones so the bottom rules keep
 their width; the plan name in the banner was changed.
+
+The 2.1.339 files were captured 2026-12-08 the same way (`hook-*` from a session started
+with `--permission-mode auto --settings <file>`, `plain-wide.txt` with `--permission-mode
+manual`). Sanitized: the trusted scratch folder became
+`/home/user/projects/demo-app/services/payments-api/hooks-checks`, as long as the real
+one; the session names `hint-demo` and `hint-manual` were made up for the capture; the
+plan name in the banner was changed.
 
 ### Exit codes
 

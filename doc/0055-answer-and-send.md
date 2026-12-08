@@ -1,6 +1,6 @@
 # 0055. `tower answer` and `tower send`: a session's permission prompt and next prompt from the command line
 
-- Status: Accepted · 2026-12-04
+- Status: Accepted · 2026-12-04 · the hint row found by `Esc to cancel` among its parts, 2026-12-08
 - Related: [0001](0001-thin-wrapper-over-claude-cli.md), [0003](0003-accounts-and-session-ownership.md), [0007](0007-visual-only-attention.md), [0010](0010-orchestrator.md), [0014](0014-v1-scope.md), [0016](0016-do-not-change-claude-code-defaults.md), [0017](0017-ownership-evidence-rules.md), [0018](0018-account-groups-and-handoff-guard.md), [0025](0025-session-terminal-size-for-logs.md), [0040](0040-quick-reply.md), [0044](0044-orchestrator-starts-and-wakes-sessions.md), [0045](0045-workspace-style.md), [0053](0053-open-one-session.md), [CLI reference](reference/claude-code-cli.md#answering-a-permission-prompt-through-an-attach)
 - Amends: the non-goal "PTY handling" of [0014](0014-v1-scope.md) (a second, headless use of the PTY client); [0045](0045-workspace-style.md), whose PTY client and `vt100` screen these commands reuse without a pane; the `features` of `tower status --json` ([0010](0010-orchestrator.md), [0053](0053-open-one-session.md)), which gain `"answer"` and `"send"`
 
@@ -67,6 +67,13 @@ open`'s, with their code ([0044](0044-orchestrator-starts-and-wakes-sessions.md)
    in `?`; the top is the nearest row of `─` alone, as wide as the bottom rule. With no
    such row the top is cut off. Anchoring on the hint and the bottom rule keeps a
    numbered list in the conversation from being taken for the options.
+   *Amended 2026-12-08:* the hint row is the one with `Esc to cancel` as one of its
+   ` · `-separated parts, wherever it is in the row. Claude Code 2.1.339 puts it last
+   (`Tab to amend · ctrl+x r to report unwanted prompt · Esc to cancel`), on a plain
+   prompt and on one a `PreToolUse` hook asked for in auto mode
+   ([reference](reference/claude-code-cli.md#answering-a-permission-prompt-through-an-attach));
+   tower 0.7.3 found no prompt there. It must still be the row right above the bottom
+   rule, so a line in the conversation that mentions it is not taken for the hint.
 3. `--option` is a number, or `yes` / `no` in any case for the option labelled exactly
    `Yes` / `No`. **Only an option labelled exactly `Yes` or `No` is pressed**: any other
    is 5, `option 2 is "Yes, and always allow …"; tower answers only Yes or No (0016)`;

@@ -451,6 +451,40 @@ fn no_is_the_option_labelled_no_whatever_its_number() {
     }
 }
 
+/// 2.1.339's hint row ends with `Esc to cancel` (a prompt a hook asked
+/// for, in auto mode): it is answered as the older order is.
+#[test]
+fn answers_a_prompt_whose_hint_ends_with_esc_to_cancel() {
+    for (fixture, option, digit, label) in [
+        ("hook-wide.ansi", "yes", "1", "Yes"),
+        ("hook-narrow.ansi", "no", "2", "No"),
+    ] {
+        let rig = Rig::new();
+        rig.state(&[waiting(rig.cwd())]);
+        rig.after(&[row(ID, NAME, rig.cwd(), live("busy", "working", None))]);
+        rig.screen(fixture);
+        let out = success(&rig.run(&["answer", ID, "--option", option, "--expect", "touch a.txt"]));
+        assert_eq!(
+            out,
+            format!("answered {ID} · {NAME}: {digit}. {label}\n"),
+            "{fixture}"
+        );
+        assert_eq!(rig.keys(), digit, "{fixture}");
+    }
+
+    let rig = Rig::new();
+    rig.state(&[waiting(rig.cwd())]);
+    rig.screen("hook-wide.ansi");
+    let shown: Value = serde_json::from_str(&success(&rig.run(&["answer", ID, "--show"]))).unwrap();
+    assert_eq!(shown["question"], "Do you want to proceed?");
+    assert_eq!(shown["options"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        shown["lines"][3],
+        "Hook PreToolUse:Bash requires confirmation for this command:"
+    );
+    assert_eq!(rig.keys(), "");
+}
+
 #[test]
 fn refuses_an_option_that_is_not_yes_or_no_or_not_shown() {
     let rig = Rig::new();

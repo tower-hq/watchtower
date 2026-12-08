@@ -6,8 +6,10 @@
 //! attach"). [`parse`] reads it bottom-up, so that nothing in the
 //! conversation above can be taken for it:
 //!
-//! 1. the hint line, which starts with `Esc to cancel`, directly above the
-//!    bottom rule (a row of `─` from column 0, the session name inside);
+//! 1. the hint line, one of whose ` · `-separated parts is `Esc to cancel`
+//!    (first in a plain prompt, last in one a hook asked for), directly
+//!    above the bottom rule (a row of `─` from column 0, the session name
+//!    inside);
 //! 2. above it, after blank rows and an `↑ N more lines` row, the options:
 //!    `^ (❯| ) (\d+)\. (.*)`, numbered from 1, with six-space continuation
 //!    rows joined into the label by single spaces;
@@ -23,8 +25,11 @@
 
 use serde::Serialize;
 
-/// What the hint row under the options starts with.
+/// The part of the hint row under the options that marks it: the row is
+/// parts separated by [`HINT_SEPARATOR`], and this is one of them.
 pub const HINT: &str = "Esc to cancel";
+/// What separates the parts of the hint row.
+const HINT_SEPARATOR: &str = " · ";
 
 /// The full-width rules above and below the dialog.
 const RULE: char = '─';
@@ -175,16 +180,25 @@ pub fn parse<S: AsRef<str>>(rows: &[S]) -> Option<Dialog> {
     })
 }
 
-/// The hint row and the width of the bottom rule below it: the lowest row
-/// starting with [`HINT`] whose next non-blank row is a bottom rule.
+/// The hint row and the width of the bottom rule below it: the lowest
+/// [`is_hint`] row whose next non-blank row is a bottom rule.
 fn find_hint(rows: &[&str]) -> Option<(usize, usize)> {
     (0..rows.len()).rev().find_map(|i| {
-        if !rows[i].trim_start().starts_with(HINT) {
+        if !is_hint(rows[i]) {
             return None;
         }
         let below = rows[i + 1..].iter().find(|r| !r.trim().is_empty())?;
         is_bottom_rule(below).then(|| (i, below.chars().count()))
     })
+}
+
+/// A hint row: one of its ` · `-separated parts is exactly [`HINT`], e.g.
+/// `Esc to cancel · Tab to amend` or `Tab to amend · ctrl+x r to report
+/// unwanted prompt · Esc to cancel`.
+fn is_hint(row: &str) -> bool {
+    row.trim()
+        .split(HINT_SEPARATOR)
+        .any(|part| part.trim() == HINT)
 }
 
 /// A rule from column 0 to the row's end, with the session name inside
@@ -441,6 +455,115 @@ mod tests {
         rows.truncate(end);
         rows.push("─".repeat(100) + " name ─");
         assert_eq!(parse(&rows), None);
+    }
+
+    #[test]
+    fn reads_a_prompt_a_hook_asked_for_with_esc_last_in_the_hint() {
+        // 2.1.339, auto mode, a `PreToolUse` hook answering "ask" for Bash:
+        // the hint ends with `Esc to cancel`.
+        let d = parse(&fixture("hook-wide.txt")).expect("a dialog");
+        assert_eq!(d.question, "Do you want to proceed?");
+        assert_eq!(labels(&d), vec![(1, "Yes"), (2, "No")]);
+        assert_eq!(
+            d.lines,
+            vec![
+                "Bash command",
+                "Create empty file a.txt",
+                "touch a.txt",
+                "Hook PreToolUse:Bash requires confirmation for this command:",
+                "check by hand [settings]",
+                "settings.json to update hooks",
+                "Do you want to proceed?",
+            ]
+        );
+        assert!(d.top_rule && !d.cut_off());
+        assert!(d.shows("touch a.txt"));
+        assert!(d.options.iter().all(Choice::pressable));
+
+        // Narrow, the hint drops its middle part and still ends with it.
+        let d = parse(&fixture("hook-narrow.txt")).expect("a dialog");
+        assert_eq!(labels(&d), vec![(1, "Yes"), (2, "No")]);
+        assert!(d.top_rule && !d.cut_off());
+        assert!(d.shows("Hook PreToolUse:Bash requires confirmation for this command:"));
+    }
+
+    #[test]
+    fn reads_a_plain_prompt_of_the_newer_hint_order() {
+        // 2.1.339, manual mode: the same hint order, and no tip row.
+        let d = parse(&fixture("plain-wide.txt")).expect("a dialog");
+        assert_eq!(d.options.len(), 4);
+        assert_eq!(d.labelled("Yes").map(|c| c.number), Some(1));
+        assert_eq!(d.labelled("No").map(|c| c.number), Some(4));
+        assert_eq!(
+            d.lines,
+            vec![
+                "Bash command",
+                "Create empty file b.txt",
+                "touch b.txt",
+                "Do you want to proceed?"
+            ]
+        );
+        assert!(d.top_rule && !d.cut_off());
+    }
+
+    #[test]
+    fn the_hint_is_esc_to_cancel_among_its_parts() {
+        // The order up to 2.1.336, wide and narrow.
+        assert!(is_hint(
+            " Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt"
+        ));
+        assert!(is_hint(" Esc to cancel · Tab to amend"));
+        // 2.1.339's order, wide and narrow.
+        assert!(is_hint(
+            " Tab to amend · ctrl+x r to report unwanted prompt · Esc to cancel"
+        ));
+        assert!(is_hint(" Tab to amend · Esc to cancel"));
+        assert!(is_hint("Esc to cancel"));
+        // A sentence that only mentions it is not a part of its own.
+        assert!(!is_hint(" Press Esc to cancel · or Tab to amend"));
+        assert!(!is_hint(" Tab to amend · then Esc to cancel it"));
+        assert!(!is_hint(" Esc to cancelled"));
+        assert!(!is_hint(""));
+    }
+
+    #[test]
+    fn a_hint_in_the_conversation_is_not_the_dialog_in_either_order() {
+        for hint in [
+            " Esc to cancel · Tab to amend",
+            " Tab to amend · Esc to cancel",
+        ] {
+            let mut rows = fixture("hook-wide.txt");
+            let at = rows
+                .iter()
+                .position(|r| r.starts_with("● Running"))
+                .unwrap();
+            for (i, line) in [
+                " Do you want to proceed?",
+                " ❯ 1. Yes",
+                "   2. No",
+                "",
+                hint,
+            ]
+            .iter()
+            .enumerate()
+            {
+                rows.insert(at + i, (*line).to_owned());
+            }
+            // The real dialog below is the one read.
+            let d = parse(&rows).expect("the real dialog");
+            assert_eq!(d.lines[0], "Bash command", "{hint}");
+            assert!(d.shows("check by hand"), "{hint}");
+
+            // Without it, the copy in the conversation has no bottom rule
+            // right below its hint, so it is nothing.
+            let end = rows
+                .iter()
+                .rposition(|r| r.chars().all(|c| c == RULE) && !r.is_empty())
+                .unwrap();
+            rows.truncate(end);
+            rows.push("─".repeat(100) + " name ─");
+            assert_eq!(parse(&rows), None, "{hint}");
+        }
     }
 
     #[test]

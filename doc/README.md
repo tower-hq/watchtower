@@ -81,7 +81,7 @@ How to install and use tower is in [`guide/`](guide/getting-started.md), linked 
 | 0051 | [macOS release downloads](0051-macos-release-downloads.md) | Accepted |
 | 0053 | [`tower open`: start tower on one session, and `--solo`](0053-open-one-session.md) | Accepted |
 | 0054 | [`tower usage`: each account's plan limits for a polling client](0054-usage-command.md) | Accepted |
-| 0055 | [`tower answer` and `tower send`: a session's permission prompt and next prompt from the command line](0055-answer-and-send.md) | Accepted |
+| 0055 | [`tower answer` and `tower send`: a session's permission prompt and next prompt from the command line](0055-answer-and-send.md) | Accepted (the hint row found by `Esc to cancel` among its parts, 2026-12-08) |
 
 The reference document collects observed and documented Claude Code CLI
 behaviour (commands, JSON fields, output formats, exit codes). Decision files

@@ -6,7 +6,8 @@ with that version (renaming and hooks passed with `--settings` on 2026-10-19), a
 [`respawn`](#restarting-a-session-claude-respawn) with 2.1.316 on 2026-10-31, and
 [answering a permission prompt](#answering-a-permission-prompt-through-an-attach) and
 [sending to a live session](#sending-a-prompt-to-a-background-session) with 2.1.336 on
-2026-12-04. Re-verify after upgrades.
+2026-12-04, and the permission dialog's hint row with 2.1.339 on 2026-12-08. Re-verify
+after upgrades.
 
 This page collects the facts about Claude Code that Watchtower's design depends on. Each
 fact is marked:
@@ -405,6 +406,56 @@ session name (`──── <name> ─`); the conversation stays above it. A Bas
   description line; the title `Bash command` and the tip were not on screen. The question,
   the options and the hint stayed visible.
 
+**The hint row on 2.1.339** (verified 2026-12-08, WSL, two sessions started with `--model
+haiku` in a trusted folder, attached in tmux as above). `Esc to cancel` moved from the
+first part of the hint row to the last; the row is still directly above the bottom rule:
+
+```
+ Tab to amend · ctrl+x r to report unwanted prompt · Esc to cancel
+```
+
+At 60 columns it drops the middle part: `Tab to amend · Esc to cancel`. Seen on both:
+
+- A plain Bash prompt in `--permission-mode manual` (`touch b.txt`): the same four
+  options as on 2.1.336, but no `Tip:` row under the title.
+- A Bash prompt in `--permission-mode auto` that a `PreToolUse` hook asked for: the
+  session was started with `--settings <file>` holding one hook, matcher `Bash`, printing
+  `{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask",
+  "permissionDecisionReason": "check by hand"}}`. Listed `blocked`/`waiting`/`permission
+  prompt`, like any other prompt. Only two options, and the hook's reason in a `│ `
+  gutter below the command, a blank row before it and before the question (120 × 40,
+  rules shortened):
+
+  ```
+  ────────────────────────────────────────────────────────────────────────────────
+   Bash command
+   Create empty file a.txt
+
+  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+   touch a.txt
+  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+   │ Hook PreToolUse:Bash requires confirmation for this command:
+   │ check by hand [settings]
+   settings.json to update hooks
+
+   Do you want to proceed?
+   ❯ 1. Yes
+     2. No
+
+   Tab to amend · ctrl+x r to report unwanted prompt · Esc to cancel
+  ─────────────────────────────────────────────────────────────────── <name> ─
+  ```
+
+  The reason's rows are yellow, `[settings]` dim (where the hook came from), and the row
+  `settings.json to update hooks` dim, as shown. Digit `1` ran the command; `2` declined
+  it, as on a plain prompt.
+
+So the hint row is found by `Esc to cancel` being one of its ` · `-separated parts, not by
+where it is in the row. The question tool's dialog has `Esc to cancel` among its hint's
+parts too (`Enter to select · ↑/↓ to navigate · Esc to cancel`, 2.1.302), with options
+of another shape.
+
 **Keys** (verified):
 
 | Key | Result |
@@ -451,6 +502,13 @@ not be typed there.
 attached yet at its 50 × 200, read the Bash dialog (four options, the description line and
 the command) in 0.4 s; `tower answer <id> --option yes --expect touch` pressed `1`, the tool
 ran, and the command ended in 0.6 s; the session's terminal stayed 50 × 200.
+
+On 2.1.339 (2026-12-08) tower 0.7.3 found neither prompt above ("no permission prompt
+showed on its screen within 5 s", exit 1): it looked for a hint row starting with `Esc to
+cancel`. Built with the hint matched among the row's parts, `tower answer <id> --show`
+read the hook's prompt (two options, the reason's rows in `lines`) at 20 × 60, `--option
+yes --expect "touch a.txt"` pressed `1` and the file was created, and `--option no` on the
+manual one pressed `4`; both rows then had no `waitingFor`.
 
 How Watchtower uses it: [0055](../0055-answer-and-send.md).
 
