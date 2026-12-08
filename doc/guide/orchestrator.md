@@ -162,7 +162,9 @@ tower send fix-flaky-test -- 'rebase on main'              # its next prompt
   session's permission mode. Answer it yourself.
 - `tower send` takes the text with `--text` or after `--`. A session that is not running
   is woken with it, exactly as `tower wake --text` does. A running, idle session gets it as
-  its next prompt and a busy one queues it after the current turn: tower runs `claude
+  its next prompt and a busy one queues it after the current turn; one whose turn has ended
+  while background work (a shell) still runs, shown `· bg task`, gets it as its next
+  prompt at once: tower runs `claude
   --resume <sessionId> -- <text>` in the session's folder in a hidden terminal and closes
   it once the session has the text. A session waiting on a prompt or a question is
   refused: answer it first. If Claude Code asks to trust the folder, tower answers nothing

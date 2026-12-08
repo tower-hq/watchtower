@@ -6,9 +6,9 @@ with that version (renaming and hooks passed with `--settings` on 2026-10-19), a
 [`respawn`](#restarting-a-session-claude-respawn) with 2.1.316 on 2026-10-31, and
 [answering a permission prompt](#answering-a-permission-prompt-through-an-attach) and
 [sending to a live session](#sending-a-prompt-to-a-background-session) with 2.1.336 on
-2026-12-04, and the permission dialog's hint row and
-[answering a question](#answering-a-question-through-an-attach) with 2.1.339 on
-2026-12-08. Re-verify after upgrades.
+2026-12-04, and the permission dialog's hint row,
+[answering a question](#answering-a-question-through-an-attach) and sending to a session
+busy only with background work with 2.1.339 on 2026-12-08. Re-verify after upgrades.
 
 This page collects the facts about Claude Code that Watchtower's design depends on. Each
 fact is marked:
@@ -716,6 +716,15 @@ the session's own folder, with a clean environment:
   `Claude Code didn't start because this folder isn't trusted.` / `Run claude again and choose
   Yes, or run it in another folder.` and exited **0**, with nothing sent. `claude attach` needs
   no trust and works from any folder.
+- On a session **busy only with background work** (verified 2026-12-08, 2.1.339, WSL, one
+  session in auto mode whose turn started `sleep 240` with the Bash tool in the background
+  and ended): listed `done`/`busy`; its last turn line read `✻ Crunched for 5s · done <time> ·
+  1 shell still running` and its footer `1 shell · ↓ to manage`. The text was **not
+  queued**: it became a new turn at once (no `Queued` on the screen), the listing showed
+  `working`/`busy` within about 0.4 s and `done`/`busy` again when the reply ended (about
+  1.8 s later, the shell still running). Tower 0.7.3 waited for `Queued` and exited 1 after
+  10 s, though the text had run. In the same session, a text sent during a turn that ran
+  a foreground `sleep 8` was still shown `Queued` and ran after it.
 - What the client shows (verified 2026-12-04, 2.1.336, from a headless PTY): `Sending your
   prompt to the background session (<id>)…`, then `Sent your prompt to the background session
   (<id>); opening it…`, then, about 0.45 s later, the session as an attach draws it. It
@@ -1089,7 +1098,10 @@ Verified with Claude Code 2.1.303:
 - A session can also be listed `state: done` with `status: busy`: the turn has finished,
   but a background task (a shell) outlived it, and the session's footer shows `1 shell`.
   That the task's completion wakes this session for a new turn too is expected from the
-  case above but was not observed directly.
+  case above but was not observed directly. Seen again on 2.1.339 (2026-12-08): `done` /
+  `busy`, the last turn line ending `· 1 shell still running`, the footer `1 shell · ↓ to
+  manage`; a prompt sent then runs at once
+  ([Sending a prompt](#sending-a-prompt-to-a-background-session)).
 
 How Watchtower uses it: [0032](../0032-background-task-after-a-finished-turn.md).
 

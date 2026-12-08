@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.339
+▝▜██████▀  Haiku 5.5 · Claude Pro
+ ▝▝   ▝▝   /home/user/projects/demo-app/services/payments-api/hooks-checks
+
+
+❯ Use the Bash tool with run_in_background set to true to run exactly: sleep 240. Do not wait for it or check on it.
+  Right after starting it, reply with the single word STARTED and end your turn.
+
+  Ran 1 shell command
+
+● STARTED
+
+✻ Crunched for 5s · done 12:21 PM
+
+❯ Reply with the single word PONG, using no tools.
+
+● PONG
+
+✻ Baked for 1s · done 12:21 PM · 1 shell still running
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── bg-demo1 ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on · ← 1 agent · 1 shell · ↓ to manage

@@ -1,6 +1,6 @@
 # 0055. `tower answer` and `tower send`: a session's permission prompt and next prompt from the command line
 
-- Status: Accepted · 2026-12-04 · the hint row found by `Esc to cancel` among its parts, 2026-12-08 · questions (`--choose`, `--text`), `kind` in `--show` and plan approval refused by [0056](0056-answer-questions.md)
+- Status: Accepted · 2026-12-04 · the hint row found by `Esc to cancel` among its parts, 2026-12-08 · questions (`--choose`, `--text`), `kind` in `--show` and plan approval refused by [0056](0056-answer-questions.md) · `tower send` to a row busy only with background work confirmed as an idle one, 2026-12-08
 - Related: [0001](0001-thin-wrapper-over-claude-cli.md), [0003](0003-accounts-and-session-ownership.md), [0007](0007-visual-only-attention.md), [0010](0010-orchestrator.md), [0014](0014-v1-scope.md), [0016](0016-do-not-change-claude-code-defaults.md), [0017](0017-ownership-evidence-rules.md), [0018](0018-account-groups-and-handoff-guard.md), [0025](0025-session-terminal-size-for-logs.md), [0040](0040-quick-reply.md), [0044](0044-orchestrator-starts-and-wakes-sessions.md), [0045](0045-workspace-style.md), [0053](0053-open-one-session.md), [CLI reference](reference/claude-code-cli.md#answering-a-permission-prompt-through-an-attach)
 - Amends: the non-goal "PTY handling" of [0014](0014-v1-scope.md) (a second, headless use of the PTY client); [0045](0045-workspace-style.md), whose PTY client and `vt100` screen these commands reuse without a pane; the `features` of `tower status --json` ([0010](0010-orchestrator.md), [0053](0053-open-one-session.md)), which gain `"answer"` and `"send"`
 
@@ -109,6 +109,16 @@ follows `wake --text`'s rules: trimmed, at most 100 KiB, no NUL, not blank (exit
   `--`) in the row's `cwd`, in the PTY. Its exit code says nothing, so:
   - idle: confirmed when the owner's listing shows the row busy, waiting, or in another
     state (10 s); busy: when the screen shows `Queued`;
+  - *amended 2026-12-08:* busy in a `state` other than `working` is a turn that has
+    ended while background work, such as a shell, still runs
+    ([0032](0032-background-task-after-a-finished-turn.md)). Claude Code 2.1.339 takes
+    the text at once as a new turn, not queued
+    ([reference](reference/claude-code-cli.md#sending-a-prompt-to-a-background-session)),
+    so it is confirmed as an idle row is, except that being busy proves nothing: the
+    listing must show another `state` or a dialog (10 s), and the output says `· its
+    next prompt`. `Queued` on the screen still means queued (a real turn may have started
+    meanwhile). Tower 0.7.3 waited for `Queued` there and exited 1 though the text had
+    been sent;
   - a trust dialog on the screen is closed at once, unanswered: exit 1, the folder is not
     trusted for that account;
   - a new row with another id for the same `sessionId` is a copy: recorded as `started`
@@ -156,4 +166,5 @@ their usage.
 - Not yet run from the companion app over a real `ssh`; the tests use a fake `claude`, and
   one real session checked both commands (2026-12-04).
 - A busy session whose turn ends just as the text arrives runs it as its next prompt
-  without `Queued`; `tower send` then reports exit 1 though the text was sent.
+  without `Queued`; `tower send` then reports exit 1 though the text was sent. (A row
+  already listed busy outside `working` is handled since 2026-12-08, above.)

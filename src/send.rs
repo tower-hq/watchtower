@@ -14,9 +14,12 @@
 //!   ([`crate::headless`]). Its exit code says nothing (it exits 0 after a
 //!   declined trust dialog too), so the result is confirmed from the listing
 //!   (an idle session turns busy, or its turn otherwise moves on) or the
-//!   screen (`Queued` under a busy session's turn). A trust dialog is closed
-//!   at once, unanswered. Then the PTY is closed; the session keeps running
-//!   and keeps the text.
+//!   screen (`Queued` under a busy session's turn). A row busy only because
+//!   background work outlived its turn (`busy` in a `state` other than
+//!   `working`, doc/0032) takes the text at once, as an idle one does, and is
+//!   confirmed when its `state` changes. A trust dialog is closed at once,
+//!   unanswered. Then the PTY is closed; the session keeps running and keeps
+//!   the text.
 
 use std::collections::HashSet;
 use std::io::Write;
@@ -29,7 +32,7 @@ use crate::cli::{CliRunner, CommandLine};
 use crate::config::{Account, Config};
 use crate::control::{self, EXIT_FAILED, EXIT_OK, EXIT_REFUSED, EXIT_STATE, EXIT_USAGE};
 use crate::headless::{self, Headless};
-use crate::listing::{Session, Status};
+use crate::listing::{Session, State, Status};
 use crate::paths::Dirs;
 use crate::reply::{END_OF_OPTIONS, MAX_TEXT_BYTES};
 use crate::sidecar::AccountSource;
@@ -68,12 +71,14 @@ it), its sessionId, or its exact name, across every account tower polls.
 - A session without a live process (stopped, done, failed) is woken with the
   text as its next prompt, exactly as `tower wake --text` wakes it.
 - A live, idle session gets the text as its next prompt; a busy one queues it
-  after its current turn. Tower runs `claude --resume <sessionId> -- <text>` in
+  after its current turn. A session whose turn has ended while background work
+  (e.g. a shell) still runs gets it as its next prompt at once, as an idle one
+  does. Tower runs `claude --resume <sessionId> -- <text>` in
   the session's folder, in a terminal of the session's size that nobody sees,
   waits until the session has the text, and closes that terminal; the session
   keeps running.
 - A session waiting on a permission prompt or a question is refused: answer it
-  first (`tower answer` for a permission prompt).
+  first (`tower answer`).
 
 The text is trimmed, may span lines, and is at most 100 KiB. A text that starts
 with `-` goes after `--`.
@@ -163,6 +168,19 @@ pub fn parse_args(rest: &[&str]) -> Result<Option<SendArgs>, String> {
     }))
 }
 
+/// What the session was doing when the text was sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Doing {
+    /// `status: idle`: the text is its next prompt.
+    Idle,
+    /// `busy` with `state: working`: a turn runs, the text is queued.
+    Turn,
+    /// `busy` in another `state`: only background work (e.g. a shell) outlived
+    /// the turn (doc/0032). Claude Code takes the text at once as a new turn
+    /// (reference/claude-code-cli.md), not queued.
+    Background,
+}
+
 /// Where the text went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Taken {
@@ -231,9 +249,10 @@ pub fn send(
         );
     }
 
-    let busy = match s.status {
-        Some(Status::Idle) => false,
-        Some(Status::Busy) => true,
+    let doing = match s.status {
+        Some(Status::Idle) => Doing::Idle,
+        Some(Status::Busy) if s.state == Some(State::Working) => Doing::Turn,
+        Some(Status::Busy) => Doing::Background,
         _ => {
             return fail(
                 err,
@@ -287,7 +306,7 @@ pub fn send(
         session_id: &session_id,
         ids: &ids,
         owner,
-        busy,
+        doing,
         wait: host.scaled(CONFIRM_WAIT),
     };
     let result = watch.confirm(
@@ -372,7 +391,7 @@ struct Watch<'a> {
     session_id: &'a str,
     ids: &'a HashSet<String>,
     owner: &'a Account,
-    busy: bool,
+    doing: Doing,
     /// The confirmation's bound, for the message.
     wait: Duration,
 }
@@ -393,7 +412,9 @@ impl Watch<'_> {
             if shows_trust_dialog(&rows) {
                 return Err(Failure::Untrusted);
             }
-            if self.busy && shows_queued(&rows) {
+            // A real turn may have started meanwhile (the background work
+            // ended and Claude Code went on): then the text is queued.
+            if self.doing != Doing::Idle && shows_queued(&rows) {
                 return Ok(Taken::Queued);
             }
             if Instant::now() >= next_listing {
@@ -406,7 +427,7 @@ impl Watch<'_> {
                     }
                     if let Some(row) = listing.sessions.iter().find(|r| r.id == self.initial.id) {
                         seen = format!("listed as {}", row_state(row));
-                        if !self.busy && self.moved_on(row) {
+                        if self.moved_on(row) {
                             return Ok(Taken::Next);
                         }
                     }
@@ -420,7 +441,7 @@ impl Watch<'_> {
                 )));
             }
             if Instant::now() >= deadline {
-                let wanted = if self.busy {
+                let wanted = if self.doing == Doing::Turn {
                     "no `Queued` showed on its screen"
                 } else {
                     "it did not start a turn"
@@ -434,12 +455,19 @@ impl Watch<'_> {
         }
     }
 
-    /// Whether an idle session's row shows that a turn started: busy,
-    /// waiting on something, or another state.
+    /// Whether the row shows that the text started a turn: for an idle
+    /// session busy, waiting on something, or another state; for one busy
+    /// with background work, waiting or another state (`done` to `working`),
+    /// as it was busy already. Never for a running turn, whose text queues.
     fn moved_on(&self, row: &Session) -> bool {
-        matches!(row.status, Some(Status::Busy | Status::Waiting))
-            || row.waiting_for.is_some()
-            || row.state != self.initial.state
+        let waiting = row.status == Some(Status::Waiting) || row.waiting_for.is_some();
+        match self.doing {
+            Doing::Idle => {
+                row.status == Some(Status::Busy) || waiting || row.state != self.initial.state
+            }
+            Doing::Background => waiting || row.state != self.initial.state,
+            Doing::Turn => false,
+        }
     }
 }
 
@@ -524,11 +552,62 @@ mod tests {
         }
     }
 
+    fn row(state: State, status: Status) -> Session {
+        Session {
+            id: Some("1a2b3c4d".to_owned()),
+            state: Some(state),
+            status: Some(status),
+            ..Session::default()
+        }
+    }
+
+    #[test]
+    fn a_busy_row_outside_working_is_confirmed_like_an_idle_one() {
+        let owner =
+            Account::new("main", "claude", None, std::path::Path::new("/home/user")).unwrap();
+        let ids = HashSet::new();
+        let moved_from = |initial: &Session, doing: Doing, now: &Session| {
+            Watch {
+                initial,
+                session_id: "1a2b3c4d-0000-4000-8000-000000000000",
+                ids: &ids,
+                owner: &owner,
+                doing,
+                wait: CONFIRM_WAIT,
+            }
+            .moved_on(now)
+        };
+        let working = row(State::Working, Status::Busy);
+        let mut waiting = row(State::Blocked, Status::Waiting);
+        waiting.waiting_for = Some(crate::listing::WaitingFor::PermissionPrompt);
+
+        // Idle: busy at all is the text's turn.
+        let idle = row(State::Done, Status::Idle);
+        let moved = |now: &Session| moved_from(&idle, Doing::Idle, now);
+        assert!(moved(&working) && moved(&row(State::Done, Status::Busy)));
+        assert!(moved(&waiting) && !moved(&idle));
+
+        // Busy only with background work (doc/0032): already busy, so only a
+        // new state or a dialog says the text started a turn.
+        let background = row(State::Done, Status::Busy);
+        let moved = |now: &Session| moved_from(&background, Doing::Background, now);
+        assert!(moved(&working) && moved(&waiting));
+        assert!(!moved(&background));
+
+        // A running turn: never by the listing; `Queued` on the screen.
+        let moved = |now: &Session| moved_from(&working, Doing::Turn, now);
+        assert!(!moved(&row(State::Done, Status::Idle)) && !moved(&working));
+    }
+
     #[test]
     fn reads_the_trust_dialog_and_a_queued_text() {
         assert!(shows_trust_dialog(&lines("trust.txt")));
         assert!(!shows_trust_dialog(&lines("queued.txt")));
         assert!(shows_queued(&lines("queued.txt")));
+        // 2.1.339: a text sent while only a background shell ran became the
+        // next turn at once; nothing was queued.
+        assert!(!shows_queued(&lines("bg-task-sent.txt")));
+        assert!(shows_prompt_box(&lines("bg-task-sent.txt")));
         assert!(!shows_queued(&lines("bash-wide.txt")));
         assert!(shows_prompt_box(&lines("after-no.txt")));
         let sending = ["Sent your prompt to the background session (1a2b3c4d); opening it…"];

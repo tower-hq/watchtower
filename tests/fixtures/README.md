@@ -124,6 +124,7 @@ session's `claude --resume <sessionId> "<text>"`.
 | `trust.txt` | 120 × 40 | `--resume` from a folder the account has not trusted: the trust dialog. |
 | `hook-wide.txt` / `.ansi` | 120 × 40 | **2.1.339**, auto mode: a Bash prompt a `PreToolUse` hook asked for (`permissionDecision: "ask"`, reason `check by hand`): two options, the reason in a `│ ` gutter, the hint ending with `Esc to cancel`. |
 | `hook-narrow.txt` / `.ansi` | 60 × 20 | The same at 60 columns: hint `Tab to amend · Esc to cancel`. |
+| `bg-task-sent.txt` | 120 × 40 | **2.1.339**, auto mode: `claude --resume <sessionId> -- <text>` on a session listed `done`/`busy` because a background `sleep` outlived its turn: the text ran at once as the next turn (`● PONG`, then `· 1 shell still running`), nothing `Queued`. Session name `bg-demo1`, as long as the real one. |
 | `plain-wide.txt` | 120 × 40 | **2.1.339**, manual mode: a plain Bash prompt for `touch b.txt`, four options, no `Tip:` row, the hint ending with `Esc to cancel`. |
 
 Sanitized: the folder is `/home/user/projects/demo-app/services/billing-api/workers/queue-jobs`,

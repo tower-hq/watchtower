@@ -821,6 +821,36 @@ fn send_to_a_busy_session_reports_it_queued() {
     assert_eq!(rig.resume().0, ["--resume", SID, "--", "and then this"]);
 }
 
+/// Busy only because background work outlived the turn (doc/0032): the text
+/// is the session's next turn at once, as on an idle session (2.1.339).
+#[test]
+fn send_to_a_session_busy_only_with_background_work_is_its_next_prompt() {
+    let rig = Rig::new();
+    rig.state(&[row(ID, NAME, rig.cwd(), live("busy", "done", None))]);
+    rig.after(&[row(ID, NAME, rig.cwd(), live("busy", "working", None))]);
+    rig.resume_screen("bg-task-sent.txt");
+    let out = success(&rig.run(&["send", ID, "--text", "and then this"]));
+    assert_eq!(
+        out,
+        format!("sent to {ID} · {NAME} under main · its next prompt\n")
+    );
+    assert_eq!(rig.resume().0, ["--resume", SID, "--", "and then this"]);
+    assert_eq!(rig.keys(), "", "nothing typed into it");
+
+    // The screen shows it queued (a real turn started meanwhile): queued it
+    // is. The listing does not move, so only the screen can say so.
+    let rig = Rig::new();
+    let background = row(ID, NAME, rig.cwd(), live("busy", "done", None));
+    rig.state(std::slice::from_ref(&background));
+    rig.after(&[background]);
+    rig.resume_screen("queued.txt");
+    let out = success(&rig.run(&["send", ID, "--text", "and then this"]));
+    assert_eq!(
+        out,
+        format!("sent to {ID} · {NAME} under main · queued after the current turn\n")
+    );
+}
+
 #[test]
 fn send_closes_a_trust_dialog_without_answering_it() {
     let rig = Rig::new();
