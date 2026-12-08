@@ -6,8 +6,9 @@ with that version (renaming and hooks passed with `--settings` on 2026-10-19), a
 [`respawn`](#restarting-a-session-claude-respawn) with 2.1.316 on 2026-10-31, and
 [answering a permission prompt](#answering-a-permission-prompt-through-an-attach) and
 [sending to a live session](#sending-a-prompt-to-a-background-session) with 2.1.336 on
-2026-12-04, and the permission dialog's hint row with 2.1.339 on 2026-12-08. Re-verify
-after upgrades.
+2026-12-04, and the permission dialog's hint row and
+[answering a question](#answering-a-question-through-an-attach) with 2.1.339 on
+2026-12-08. Re-verify after upgrades.
 
 This page collects the facts about Claude Code that Watchtower's design depends on. Each
 fact is marked:
@@ -139,6 +140,7 @@ Observed `state` / `status` / `waitingFor` combinations (verified):
 | Permission prompt answered "Yes" (the tool runs, 2.1.336; seen within 0.2–0.3 s) | `working` | `busy` | — |
 | Permission prompt answered "No" or `Esc`: the turn stops at "Interrupted · What should Claude do instead?" and stays so until the next prompt (2.1.336; seen within 0.8 s) | `working` | `idle` | — |
 | Question asked with the question tool | `blocked` | `waiting` | `input needed` |
+| Plan approval (`ExitPlanMode`) in `--permission-mode plan` (2.1.339) | `blocked` | `waiting` | `permission prompt` |
 | Turn ended with a question in the reply (e.g. "What would you like to know?"), seen on the orchestrator session | `blocked` | `idle` | — |
 | Turn finished | `done` | `idle` | — |
 | Turn finished while a background task it started (e.g. a shell) still runs; the footer shows `1 shell` (2.1.303, see [Background shells and the turn](#background-shells-and-the-turn)) | `done` | `busy` | — |
@@ -511,6 +513,116 @@ yes --expect "touch a.txt"` pressed `1` and the file was created, and `--option 
 manual one pressed `4`; both rows then had no `waitingFor`.
 
 How Watchtower uses it: [0055](../0055-answer-and-send.md).
+
+## Answering a question through an attach
+
+Verified with Claude Code 2.1.339 in WSL (2026-12-08): background sessions started with
+`--model haiku --permission-mode manual` (and one with `--permission-mode plan`) in a trusted
+folder, asked in their prompt to call the question tool (`AskUserQuestion`) with made-up
+questions; `claude attach <id>` run in tmux with `TERM=xterm-256color` and a clean
+environment, the screen read with `tmux capture-pane -p` (`-e` for colours). Only keys were
+sent, no mouse. Captures: `tests/fixtures/question/`.
+
+**The listing.** While the dialog is open the row is `blocked`/`waiting`/`input needed`; after
+the answer `working`/`busy`, then `done`/`idle` (or `blocked`/`idle`) when the turn ends.
+
+**One question** (120 × 40, rules shortened). It takes the prompt box's place, between a
+full-width `─` rule and the bottom rule that carries the session name:
+
+```
+────────────────────────────────────────────────────────────────────────────────
+  Ask · Colour
+
+  Which colour do you prefer?
+  ❯ 1. Red
+       Warm
+    2. Blue
+       Cool
+    3. Type something else
+
+  ↑/↓ to navigate · Enter to select · Esc to cancel
+─────────────────────────────────────────────────────────────────── <name> ─
+```
+
+- `Ask` is bold; the header follows ` · `. The options are indented two columns more than a
+  permission prompt's (`  ❯ 1.`, `    2.`). The number is dim, the highlighted label
+  coloured, the others in the default colour; a description, dim, sits under its label,
+  indented to the label's column. The last option is always Claude Code's own
+  `Type something else`, dim while empty.
+- A long question is shown behind a `│ ` gutter (seen at 120 columns for a 107-character
+  question, and wrapped over three rows at 60). A label too long for its row continues on
+  the next row at the label's column **in the label's colour**; its description follows in
+  the dim colour. Only the colour tells the two apart.
+
+**Several questions** (one call with two): a tab row replaces the header, the active tab in
+inverse video, then a `Submit` tab:
+
+```
+  Ask  Colour   Fruit   Submit
+```
+
+- `←`/`→` move between tabs (the hint adds `←/→ to switch`); `←` on the first tab does
+  nothing. An answered question's tab gets ` ✔` (`Colour ✔`), and its chosen option too
+  (`3. Green ✔`).
+- The `Submit` tab is a review: `Colour:  Blue` / `Fruit:   Apple, Plum` (`Not answered` for
+  one without an answer), then `❯ 1. Submit answers` / `2. Cancel`.
+- **The dialog's state is shared by every attached client**: a second client attached after
+  the first had moved to the second tab and answered the first saw the same tab active and
+  `Colour ✔`.
+
+**Multi-select** (`multiSelect: true`): each label starts with `[ ] ` (`[✔] ` when ticked),
+descriptions are indented to the label after the box, and an unnumbered row follows the
+options: `Submit` for a lone question, `Next` on a tab. Its hint reads `Space to toggle`.
+
+**Keys** (verified):
+
+| Key | Result |
+|---|---|
+| A digit on a single-choice question | Chooses that option **at once**, whatever is highlighted. A lone question is answered (the dialog closes and the session shows `Answered Claude's questions:` / `⎿  · <question> → <label>`); on a tab, the tab gets ` ✔` and the next tab opens. |
+| A digit on a multi-select question | Ticks or unticks that box; the highlight stays. The first tick marks the tab ` ✔`. |
+| The digit of `Type something else`, nothing typed there | Only moves the highlight to it; the hint becomes `Enter to submit · ctrl+g to edit in <editor>`. |
+| The digit of `Type something else` with text already typed there | **Submits that text at once**, like a choice. |
+| Characters typed while `Type something else` is highlighted | Go into it, digits included: its label becomes the text. `Ctrl+U` clears it (and shows `ctrl+y to paste deleted text`). Moving the highlight away keeps the text. |
+| `Enter` on `Type something else` with text | Submits the text: a lone question is answered, on a tab the next tab opens. |
+| `↓` / `↑` | Move the highlight, through the options to the `Submit` / `Next` row (`  ❯    Submit`). |
+| `Enter` on a lone multi-select's `Submit` row | Submits the ticked options (`→ Apple, Plum`). |
+| `→` on a multi-select tab | Moves to the next tab, the ticks kept. |
+| The review's `1` | Submits every answer (`→ Blue`, `→ Apple, Plum`); the listing showed `working`/`busy` at once. |
+
+**Plan approval** (`ExitPlanMode`, a session in `--permission-mode plan`): listed as
+`blocked`/`waiting`/**`permission prompt`**, not `input needed`. Below a `▔` rule: `Ready to
+code?`, `Here is Claude's plan:`, the plan between `╌` rules, a `─` rule, then
+
+```
+   Would you like to proceed?
+   ❯ 1. Yes, and use auto mode
+     2. Yes, manually approve edits
+     3. Tell Claude what to change
+        shift+tab to approve with this feedback
+
+   ctrl+g to edit in <editor> · …-<plan file>.md · Esc to cancel
+```
+
+Options are indented three columns; the first two change the session's permission mode. At
+60 columns the hint wraps (`… · Esc to` / `cancel`). It was not answered.
+
+**Through tower** (2026-12-08, this tree): `tower answer <id> --show` read a lone question, a
+long one at 20 × 60 and a two-tab dialog parked on its review by another client (walking the
+tabs with `←`/`→` and going back to the review); `--choose 2 --expect "Rolling update"`
+answered a lone question in 0.44 s; `--text "Green 2? (light)" --choose 1,3` answered a
+two-question dialog (text, then two ticks, then the review's `1`) in 0.93 s; `--choose 2,3`
+answered a lone multi-select through its `Submit` row; `--text "Teal, please"` a lone
+question. Each session showed the answers as given. On the part-answered dialog `--choose 1
+--choose 1` was refused (exit 5), and plan approval was refused for `--show` and `--option`.
+
+The option's own digit inside typed text is text, not its shortcut: on a two-question dialog
+whose "Type something else" was option 3 on both tabs, `--text "Plan 3 then 4" --text "3
+apples"` (each text written to the attach in one write, after the option's digit had moved
+the highlight to the empty field) arrived whole and was not submitted early: the session
+showed `→ Plan 3 then 4` and `→ 3 apples` (2026-12-08). Tower still checks that the field
+shows the whole text before it presses `Enter`.
+
+How Watchtower uses it: [0056](../0056-answer-questions.md).
 
 ## Renaming a session
 

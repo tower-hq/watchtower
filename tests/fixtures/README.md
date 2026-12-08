@@ -139,6 +139,31 @@ manual`). Sanitized: the trusted scratch folder became
 one; the session names `hint-demo` and `hint-manual` were made up for the capture; the
 plan name in the banner was changed.
 
+### `question/` — the question tool's dialog and plan approval
+
+Claude Code **2.1.339** in WSL, captured 2026-12-08 for `tower answer`'s questions
+([0056](../../doc/0056-answer-questions.md)): background sessions started with `--model
+haiku --permission-mode manual` (plan approval: `--permission-mode plan`) and asked to call
+the question tool with made-up questions, attached in tmux with `TERM=xterm-256color`, saved
+with `tmux capture-pane -p` (`.txt`) and `-p -e` (`.ansi`, with colours and inverse video,
+which the parser needs; lines only, no cursor moves). Tests draw a `.ansi` file in a `vt100`
+terminal of its size.
+
+| File | Size (cols × rows) | What it shows |
+|---|---|---|
+| `one-wide` | 120 × 40 | One question, `Ask · Colour`: Red / Warm, Blue / Cool, Type something else. |
+| `one-typed-wide` | 120 × 40 | The same with `Green, light` typed into "Type something else", highlighted. |
+| `long-wide`, `long-narrow` | 120 × 40, 60 × 20 | A long question behind a `│ ` gutter; narrow, option 1's label wraps and only its colour tells it from its description. |
+| `two-colour-wide`, `two-fruit-wide`, `two-submit-wide` | 120 × 40 | Two questions as tabs (Colour, single choice; Fruit, multi-select with its `Next` row), and the review with nothing answered. |
+| `two-review-wide` | 120 × 40 | The review of another two-question dialog (Colour, Pet), both answered (`✔`), `Colour:  Green` typed. |
+| `multi-wide` | 120 × 40 | A lone multi-select question with its `Submit` row. |
+| `plan-wide`, `plan-narrow` | 120 × 40, 60 × 20 | Plan approval (`Ready to code?`); narrow, its hint wraps. |
+
+Sanitized as the 2.1.339 `permission/` files: the trusted scratch folder became
+`/home/user/projects/demo-app/services/payments-api/hooks-checks`, the plan name in the banner
+was changed, and the plan file's name carries the made-up `sessionId`
+`1a2b3c4d-0000-4000-8000-000000000000`. The session names were made up for the capture.
+
 ### Exit codes
 
 | Command | Exit code | Source |

@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.339
+▝▜██████▀  Haiku 5.5 · Claude Pro
+ ▝▝   ▝▝   /home/user/projects/demo-app/services/payments-api/hooks-checks
+
+
+❯ Before doing anything else, call your AskUserQuestion tool once with two questions: first a single-choice question
+  'Which colour do you prefer?' (header 'Colour', options 'Red' and 'Blue'), second a multi-select question 'Which
+  fruits do you like?' (header 'Fruit', multiSelect true, options 'Apple', 'Pear', 'Plum'). After I answer, reply with
+  only my answers and stop. Use no other tools.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Colour   Fruit   Submit
+
+  Colour:  Not answered
+  Fruit:   Not answered
+
+  ❯ 1. Submit answers
+    2. Cancel
+
+  ↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to cancel
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────── ask-two ─

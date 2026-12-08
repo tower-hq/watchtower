@@ -1,6 +1,6 @@
 # 0055. `tower answer` and `tower send`: a session's permission prompt and next prompt from the command line
 
-- Status: Accepted · 2026-12-04 · the hint row found by `Esc to cancel` among its parts, 2026-12-08
+- Status: Accepted · 2026-12-04 · the hint row found by `Esc to cancel` among its parts, 2026-12-08 · questions (`--choose`, `--text`), `kind` in `--show` and plan approval refused by [0056](0056-answer-questions.md)
 - Related: [0001](0001-thin-wrapper-over-claude-cli.md), [0003](0003-accounts-and-session-ownership.md), [0007](0007-visual-only-attention.md), [0010](0010-orchestrator.md), [0014](0014-v1-scope.md), [0016](0016-do-not-change-claude-code-defaults.md), [0017](0017-ownership-evidence-rules.md), [0018](0018-account-groups-and-handoff-guard.md), [0025](0025-session-terminal-size-for-logs.md), [0040](0040-quick-reply.md), [0044](0044-orchestrator-starts-and-wakes-sessions.md), [0045](0045-workspace-style.md), [0053](0053-open-one-session.md), [CLI reference](reference/claude-code-cli.md#answering-a-permission-prompt-through-an-attach)
 - Amends: the non-goal "PTY handling" of [0014](0014-v1-scope.md) (a second, headless use of the PTY client); [0045](0045-workspace-style.md), whose PTY client and `vt100` screen these commands reuse without a pane; the `features` of `tower status --json` ([0010](0010-orchestrator.md), [0053](0053-open-one-session.md)), which gain `"answer"` and `"send"`
 
@@ -91,6 +91,10 @@ open`'s, with their code ([0044](0044-orchestrator-starts-and-wakes-sessions.md)
 7. `--show` presses nothing and prints JSON in the naming of `tower status --json`: `id`,
    `sessionId`, `name`, `account`, `lines` (the dialog's text rows, gutters stripped),
    `question`, `options` (`number`, `label`, `pressable`) and `cutOff`.
+   *Amended by [0056](0056-answer-questions.md):* the JSON starts with `"kind":
+   "permission"`, the other fields unchanged; `tower answer` also answers the question
+   tool's dialog (`--choose`, `--text`, `kind: "question"`), and refuses plan approval,
+   which Claude Code lists as a `permission prompt` too, with exit 5.
 
 **`tower send <id or name> [--account <name>] (--text <text> | -- <text>)`**. The text
 follows `wake --text`'s rules: trimmed, at most 100 KiB, no NUL, not blank (exit 2).

@@ -37,7 +37,7 @@ How to install and use tower is in [`guide/`](guide/getting-started.md), linked 
 | 0007 | [Attention is visual only](0007-visual-only-attention.md) | Accepted (rename wake amended by 0027; the workspace style's clipboard writes and focus by 0045; the terminal's title by 0047) |
 | 0008 | [New-session dialog](0008-new-session-dialog.md) | Accepted (`--settings` added by 0029; template key by 0036; slash-command suggestions by 0042; dispatch path shared with `tower dispatch` by 0044) |
 | 0009 | [Stop, remove and the logs panel](0009-stop-remove-and-logs.md) | Accepted (emulator size amended by 0025; scrolling amended by 0028; fetching and replay amended by 0030; remove fallback added by 0034) |
-| 0010 | [Orchestrator session](0010-orchestrator.md) | Accepted (`--settings` and `subagents` field added by 0029; role, rules and updating an unedited instruction file amended by 0044; `o` in the pane by 0045; the `features` field of `tower status --json` by 0053, `usage` in it by 0054, `answer` and `send` by 0055) |
+| 0010 | [Orchestrator session](0010-orchestrator.md) | Accepted (`--settings` and `subagents` field added by 0029; role, rules and updating an unedited instruction file amended by 0044; `o` in the pane by 0045; the `features` field of `tower status --json` by 0053, `usage` in it by 0054, `answer` and `send` by 0055, `answer-question` by 0056) |
 | 0011 | [Keybindings](0011-keybindings.md) | Accepted (rename key added by 0027; logs panel keys amended by 0028; template key by 0036; quick reply key by 0040; `!` shell key by 0037; slash-command menu keys by 0042; `r` refreshes usage by 0043; the workspace's terminal keys, `h`, `z` and `F2` by 0045; `P`, `U`, `Ctrl+U` by 0047; the welcome window's keys by 0048) |
 | 0012 | [Static musl build and distribution](0012-build-and-distribution.md) | Accepted (a macOS CI job that may fail by 0049; the release job, assets and checklist, signing, immutable releases and aarch64 by 0050; distro coverage noted 2026-11-01; macOS assets, per-OS checks and a required macOS CI job by 0051) |
 | 0013 | [No personal information in the repository](0013-privacy-and-repository-hygiene.md) | Accepted |
@@ -81,7 +81,8 @@ How to install and use tower is in [`guide/`](guide/getting-started.md), linked 
 | 0051 | [macOS release downloads](0051-macos-release-downloads.md) | Accepted |
 | 0053 | [`tower open`: start tower on one session, and `--solo`](0053-open-one-session.md) | Accepted |
 | 0054 | [`tower usage`: each account's plan limits for a polling client](0054-usage-command.md) | Accepted |
-| 0055 | [`tower answer` and `tower send`: a session's permission prompt and next prompt from the command line](0055-answer-and-send.md) | Accepted (the hint row found by `Esc to cancel` among its parts, 2026-12-08) |
+| 0055 | [`tower answer` and `tower send`: a session's permission prompt and next prompt from the command line](0055-answer-and-send.md) | Accepted (the hint row found by `Esc to cancel` among its parts, 2026-12-08; questions, `kind` and plan approval by 0056) |
+| 0056 | [`tower answer` answers questions](0056-answer-questions.md) | Accepted |
 
 The reference document collects observed and documented Claude Code CLI
 behaviour (commands, JSON fields, output formats, exit codes). Decision files

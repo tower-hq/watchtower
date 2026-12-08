@@ -1,0 +1,40 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m[39m[49m [38;5;246mv2.1.339[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mHaiku 5.5 · Claude Pro[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/home/user/projects/demo-app/services/payments-api/hooks-checks[39m
+
+
+[38;5;246m[48;5;237m❯ [38;5;231mBefore doing anything else, call your AskUserQuestion tool with exactly one single-choice question, copied exactly: [39m
+  [38;5;231mquestion 'Which of these two deployment strategies should the demo project use for its staging environment next [39m
+  [38;5;231mweek?', header 'Deploy', option 1 label 'Blue-green deployment with a full duplicate staging stack' description 'Two [39m
+  [38;5;231midentical stacks; traffic switches at once and rolling back is instant but it doubles the cost', option 2 label [39m
+  [38;5;231m'Rolling update' description 'Replaces instances one by one'. After I answer, reply with only my answer and stop. Use[39m
+  [38;5;231mno other tools.[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[49m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mAsk[0m[38;5;246m[49m · [39mDeploy
+
+  [2m│[0m[39m[49m Which of these two deployment strategies should the demo project use for its staging environment next week?
+  [38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mBlue-green deployment with a full duplicate staging stack[39m
+       [38;5;246mTwo identical stacks; traffic switches at once and rolling back is instant but it doubles the cost[39m
+    [38;5;246m2.[39m Rolling update
+       [38;5;246mReplaces instances one by one[39m
+    [38;5;246m3. Type something else[39m
+
+  [38;5;246m↑/↓ to navigate · Enter to select · Esc to cancel[39m
+[38;5;244m───────────────────────────────────────────────────────────────────────────────────────────────────────────── ask-long ─

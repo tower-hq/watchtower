@@ -44,7 +44,7 @@ rules; delete it to get tower's version.
 `tower status` polls every account once and prints the merged sessions as a short table;
 `tower status --json` prints them as JSON with `config` (the config file and whether it
 was found), `features` (what this tower can do for a program that drives it, such as
-`"open"`, `"open-solo"`, `"usage"`, `"answer"` and `"send"`, [0053](../0053-open-one-session.md), [0054](../0054-usage-command.md), [0055](../0055-answer-and-send.md)), `sessions` (id, name, folder, state, group, owning account and its command,
+`"open"`, `"open-solo"`, `"usage"`, `"answer"`, `"send"` and `"answer-question"`, [0053](../0053-open-one-session.md), [0054](../0054-usage-command.md), [0055](../0055-answer-and-send.md), [0056](../0056-answer-questions.md)), `sessions` (id, name, folder, state, group, owning account and its command,
 last change time, running subagents) and `errors` (accounts whose listing failed). The table starts with a
 `config: <path>` line. It reads `state.json` but never writes it, so it is safe to run next to a running
 tower. Exit code 0 when at least one account was listed, 1 when every listing failed, 2 for
@@ -123,14 +123,16 @@ and the orchestrator's instructions do not mention it
 
 ## `tower answer` and `tower send`
 
-Two commands answer a session's permission prompt and send a session its next prompt, for
-you or for a program on another machine that runs tower over SSH
-([0055](../0055-answer-and-send.md)):
+Two commands answer a session's permission prompt or the questions Claude asked it, and
+send a session its next prompt, for you or for a program on another machine that runs tower
+over SSH ([0055](../0055-answer-and-send.md), [0056](../0056-answer-questions.md)):
 
 ```sh
-tower answer fix-flaky-test --show                         # the prompt as JSON; presses nothing
+tower answer fix-flaky-test --show                         # the prompt or questions as JSON; presses nothing
 tower answer 1a2b3c4d --option yes --expect 'touch a.txt'  # presses its "Yes"
 tower answer 1a2b3c4d --option no                          # presses its "No"
+tower answer 1a2b3c4d --choose 2                           # a question: its option 2
+tower answer 1a2b3c4d --text 'Teal' --choose 1,3           # two questions: text, then two boxes
 tower send fix-flaky-test -- 'rebase on main'              # its next prompt
 ```
 
@@ -146,7 +148,18 @@ tower send fix-flaky-test -- 'rebase on main'              # its next prompt
   permission rule or change the session's permission mode, which tower never does.
   `--expect` presses only when the prompt shows that text, whitespace ignored. It waits until
   the prompt is gone from the screen and from the session list, then detaches. `--show`
-  prints the prompt's text, question and options (each with `pressable`) as JSON.
+  prints the prompt's text, question and options (each with `pressable`) as JSON, with
+  `"kind": "permission"`.
+- **Questions** (Claude's question tool; the session list shows `input needed`): give one
+  `--choose <n>` or `--text <answer>` per question, in the dialog's order. `--choose`
+  takes one option, or several separated by commas for a multi-select question; `--text`
+  answers with "Type something else" and that text, one line. Tower reads every question
+  first (moving between the dialog's tabs) and presses nothing unless every answer fits;
+  it answers only a dialog nobody has started answering. `--expect` matches the questions'
+  text. `--show` prints `"kind": "question"` and `questions`, each with `header`,
+  `question`, `multiSelect` and `options` (`number`, `label`, `description`).
+- **Plan approval** ("Ready to code?") is refused with exit 5: its options change the
+  session's permission mode. Answer it yourself.
 - `tower send` takes the text with `--text` or after `--`. A session that is not running
   is woken with it, exactly as `tower wake --text` does. A running, idle session gets it as
   its next prompt and a busy one queues it after the current turn: tower runs `claude
@@ -156,7 +169,8 @@ tower send fix-flaky-test -- 'rebase on main'              # its next prompt
   and fails.
 - Exit codes: 0 done, 1 failed or not confirmed, 2 bad arguments or config, 3 folder not
   trusted (a session `tower send` wakes), 4 refused (not found, several, owner, inside Claude
-  Code, the folder gone), 5 not in a state for it (no prompt waiting, an option other than
-  Yes or No, `--expect` not shown, a session waiting on a dialog). Every failure is one line
+  Code, the folder gone), 5 not in a state for it (no prompt or question waiting, an option
+  other than Yes or No, answers that do not fit the questions, a question already partly
+  answered, plan approval, `--expect` not shown, a session waiting on a dialog). Every failure is one line
   on stderr, except that a woken session's says what `tower wake` says. `--help` after
   either prints its usage.

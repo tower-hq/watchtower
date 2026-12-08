@@ -1,0 +1,20 @@
+  description 'Replaces instances one by one'. After I
+  answer, reply with only my answer and stop. Use no other
+  tools.
+
+────────────────────────────────────────────────────────────
+  Ask · Deploy
+
+  │ Which of these two deployment strategies should the
+  │ demo project use for its staging environment next
+  │ week?
+  ❯ 1. Blue-green deployment with a full duplicate staging
+       stack
+       Two identical stacks; traffic switches at once and
+       rolling back is instant but it doubles the cost
+    2. Rolling update
+       Replaces instances one by one
+    3. Type something else
+
+  ↑/↓ to navigate · Enter to select · Esc to cancel
+───────────────────────────────────────────────── ask-long ─

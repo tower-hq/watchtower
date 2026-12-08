@@ -158,7 +158,14 @@ fn schema_fields_and_types() {
     // What this tower can do, for a program that drives it (doc/0053).
     assert_eq!(
         report["features"],
-        json!(["open", "open-solo", "usage", "answer", "send"])
+        json!([
+            "open",
+            "open-solo",
+            "usage",
+            "answer",
+            "send",
+            "answer-question"
+        ])
     );
     let config_file = setup.config_dir().join("config.toml");
     assert_eq!(

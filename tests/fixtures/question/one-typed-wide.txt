@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.339
+▝▜██████▀  Haiku 5.5 · Claude Pro
+ ▝▝   ▝▝   /home/user/projects/demo-app/services/payments-api/hooks-checks
+
+
+❯ Before doing anything else, use your AskUserQuestion tool to ask me one single-choice question: 'Which colour do you
+  prefer?', header 'Colour', options 'Red' (description 'Warm') and 'Blue' (description 'Cool'). After I answer, reply
+  with only my answer and stop. Use no other tools.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Colour
+
+  Which colour do you prefer?
+    1. Red
+       Warm
+    2. Blue
+       Cool
+  ❯ 3. Green, light
+
+  ↑/↓ to navigate · Enter to submit · ctrl+g to edit in VS Code · Esc to cancel
+────────────────────────────────────────────────────────────────────────────────────────────────────────────── ask-one ─

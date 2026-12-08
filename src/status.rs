@@ -37,8 +37,16 @@ use crate::subagents::{self, Subagent};
 /// program that drives it (doc/0053): `tower status --json` lists them as
 /// `features`. The one place they are kept: a new capability adds its name
 /// here, and its decision says so. `usage` is `tower usage` (doc/0054);
-/// `answer` and `send` are `tower answer` and `tower send` (doc/0055).
-pub const FEATURES: &[&str] = &["open", "open-solo", "usage", "answer", "send"];
+/// `answer` and `send` are `tower answer` and `tower send` (doc/0055);
+/// `answer-question` is `tower answer`'s `--choose` and `--text` (doc/0056).
+pub const FEATURES: &[&str] = &[
+    "open",
+    "open-solo",
+    "usage",
+    "answer",
+    "send",
+    "answer-question",
+];
 
 /// Exit code when no account could be listed.
 pub const EXIT_ALL_FAILED: u8 = 1;
@@ -395,7 +403,17 @@ mod tests {
 
     #[test]
     fn features_name_each_capability_once() {
-        assert_eq!(FEATURES, ["open", "open-solo", "usage", "answer", "send"]);
+        assert_eq!(
+            FEATURES,
+            [
+                "open",
+                "open-solo",
+                "usage",
+                "answer",
+                "send",
+                "answer-question"
+            ]
+        );
         let report = Report {
             config: ConfigInfo {
                 path: "/home/user/.config/watchtower/config.toml".into(),
@@ -406,10 +424,7 @@ mod tests {
             errors: Vec::new(),
         };
         let json: serde_json::Value = serde_json::from_str(&to_json(&report)).unwrap();
-        assert_eq!(
-            json["features"],
-            serde_json::json!(["open", "open-solo", "usage", "answer", "send"])
-        );
+        assert_eq!(json["features"], serde_json::json!(FEATURES));
     }
 
     #[test]

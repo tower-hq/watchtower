@@ -76,6 +76,12 @@ impl Headless {
         })
     }
 
+    /// The screen's rows with each character's colour and inverse video,
+    /// for the question dialog (doc/0056).
+    pub fn styled_rows(&self) -> Vec<crate::question::Row> {
+        self.screen.with(crate::question::rows_of)
+    }
+
     /// Queues `bytes` for the client.
     pub fn send(&self, bytes: &[u8]) {
         self.embed.write(bytes);

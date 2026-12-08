@@ -319,7 +319,9 @@ fn status_lists_both_features() {
         .map(|v| v.as_str().unwrap())
         .collect();
     assert!(
-        features.contains(&"answer") && features.contains(&"send"),
+        features.contains(&"answer")
+            && features.contains(&"send")
+            && features.contains(&"answer-question"),
         "{features:?}"
     );
 }
@@ -334,6 +336,13 @@ fn argument_errors_exit_2_with_one_line() {
         (&["answer", "demo", "--option", "maybe"], "answer"),
         (&["answer", "demo", "--option", "1", "--show"], "answer"),
         (&["answer", "demo", "--show", "--expect", "x"], "answer"),
+        (&["answer", "demo", "--choose", "0"], "answer"),
+        (
+            &["answer", "demo", "--choose", "1", "--option", "1"],
+            "answer",
+        ),
+        (&["answer", "demo", "--text", "a", "--show"], "answer"),
+        (&["answer", "demo", "--text", "  "], "answer"),
         (&["send", "demo"], "send"),
         (&["send", "demo", "--text", "   "], "send"),
         (&["send", "demo", "--text", "a", "--", "b"], "send"),
@@ -359,6 +368,7 @@ fn both_refuse_inside_a_claude_code_session() {
     for args in [
         &["answer", ID, "--option", "yes"][..],
         &["answer", ID, "--show"],
+        &["answer", ID, "--choose", "1"],
         &["send", ID, "--text", "hello"],
     ] {
         let err = refusal(&rig.run_with(args, &[("CLAUDECODE", "1")]), 4);
@@ -409,8 +419,21 @@ fn answer_finds_one_session_with_a_prompt_or_says_why_not() {
     );
     let err = refusal(&rig.run(&["answer", "stopped-one", "--show"]), 5);
     assert!(err.contains("(done/no process)"), "{err}");
-    let err = refusal(&rig.run(&["answer", "0e0f0a0b", "--show"]), 5);
-    assert!(err.contains("(blocked/waiting/input needed)"), "{err}");
+    let err = refusal(&rig.run(&["answer", "0e0f0a0b", "--option", "yes"]), 5);
+    assert!(
+        err.contains(
+            "no permission prompt waiting (blocked/waiting/input needed); it waits on a \
+             question: answer it with --choose or --text"
+        ),
+        "{err}"
+    );
+    let err = refusal(&rig.run(&["answer", NAME, "--choose", "1"]), 5);
+    assert!(err.contains("no question waiting (done/idle)"), "{err}");
+    let err = refusal(&rig.run(&["answer", "5e6f7a8b", "--text", "x"]), 5);
+    assert!(
+        err.contains("no question waiting (blocked/waiting/permission prompt); answer a permission prompt with --option"),
+        "{err}"
+    );
     // Only listings ran: no attach.
     assert!(rig.calls().iter().all(|a| a[0] == "agents"));
 }
@@ -579,6 +602,137 @@ fn show_prints_the_prompt_and_presses_nothing() {
     let out = success(&rig.run(&["answer", ID, "--show"]));
     let shown: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(shown["cutOff"], true);
+}
+
+// ---- questions (doc/0056) ------------------------------------------------------
+
+fn asking(cwd: &Path) -> String {
+    row(
+        ID,
+        NAME,
+        cwd,
+        live("waiting", "blocked", Some("input needed")),
+    )
+}
+
+/// The screen of a question dialog, from `tests/fixtures/question/`.
+fn question_screen(rig: &Rig, fixture: &str) {
+    rig.screen(&format!("../question/{fixture}"));
+}
+
+#[test]
+fn a_single_question_is_answered_by_its_digit() {
+    let rig = Rig::new();
+    rig.state(&[asking(rig.cwd())]);
+    rig.after(&[row(ID, NAME, rig.cwd(), live("busy", "working", None))]);
+    question_screen(&rig, "one-wide.ansi");
+    let out = success(&rig.run(&["answer", ID, "--choose", "2", "--expect", "Cool"]));
+    assert_eq!(out, format!("answered {ID} · {NAME}: Colour: 2. Blue\n"));
+    assert_eq!(rig.keys(), "2", "one digit, no Enter");
+}
+
+#[test]
+fn a_question_refuses_replies_that_do_not_fit_and_presses_nothing() {
+    let rig = Rig::new();
+    rig.state(&[asking(rig.cwd())]);
+    question_screen(&rig, "one-wide.ansi");
+    for (args, wanted) in [
+        (
+            &["--choose", "3"][..],
+            "question 1 (Colour): there is no option 3",
+        ),
+        (&["--choose", "1,2"], "it takes one option"),
+        (
+            &["--choose", "1", "--choose", "2"],
+            "the dialog asks 1 question and 2 answers were given",
+        ),
+        (
+            &["--choose", "1", "--expect", "Purple"],
+            "the question does not show `Purple`",
+        ),
+    ] {
+        let mut all = vec!["answer", ID];
+        all.extend_from_slice(args);
+        let err = refusal(&rig.run(&all), 5);
+        assert!(err.contains(wanted), "{err}");
+    }
+    // Typed text left by another client: partly answered.
+    question_screen(&rig, "one-typed-wide.ansi");
+    let err = refusal(&rig.run(&["answer", ID, "--text", "Green"]), 5);
+    assert!(err.contains("already partly answered"), "{err}");
+    assert_eq!(rig.keys(), "", "nothing pressed");
+}
+
+#[test]
+fn show_prints_a_question_with_its_kind() {
+    let rig = Rig::new();
+    rig.state(&[asking(rig.cwd())]);
+    question_screen(&rig, "long-wide.ansi");
+    let shown: Value = serde_json::from_str(&success(&rig.run(&["answer", ID, "--show"]))).unwrap();
+    assert_eq!(shown["kind"], "question");
+    assert_eq!(shown["id"], ID);
+    assert_eq!(shown["sessionId"], SID);
+    assert_eq!(shown["account"], "main");
+    let questions = shown["questions"].as_array().unwrap();
+    assert_eq!(questions.len(), 1);
+    assert_eq!(questions[0]["header"], "Deploy");
+    assert_eq!(questions[0]["multiSelect"], false);
+    assert_eq!(
+        questions[0]["options"][0]["label"],
+        "Blue-green deployment with a full duplicate staging stack"
+    );
+    assert_eq!(
+        questions[0]["options"][1]["description"],
+        "Replaces instances one by one"
+    );
+    assert_eq!(questions[0]["options"].as_array().unwrap().len(), 2);
+    assert!(shown.get("options").is_none());
+    assert_eq!(rig.keys(), "");
+
+    // A permission prompt's JSON is as before, with its kind first.
+    rig.state(&[waiting(rig.cwd())]);
+    rig.screen("hook-wide.ansi");
+    let out = success(&rig.run(&["answer", ID, "--show"]));
+    assert!(
+        out.starts_with("{\n  \"kind\": \"permission\",\n  \"id\""),
+        "{out}"
+    );
+}
+
+#[test]
+fn plan_approval_is_refused_whatever_is_asked() {
+    let rig = Rig::new();
+    rig.state(&[waiting(rig.cwd())]);
+    question_screen(&rig, "plan-wide.ansi");
+    for args in [&["--show"][..], &["--option", "yes"], &["--option", "1"]] {
+        let mut all = vec!["answer", ID];
+        all.extend_from_slice(args);
+        let err = refusal(&rig.run(&all), 5);
+        assert!(err.contains("it waits on plan approval"), "{err}");
+        assert!(err.contains("(0016)"), "{err}");
+    }
+    assert_eq!(rig.keys(), "");
+}
+
+#[test]
+fn the_wrong_flags_for_the_dialog_on_the_screen_press_nothing() {
+    let rig = Rig::new();
+    // Listed as a question, showing a permission prompt, and the reverse.
+    rig.state(&[asking(rig.cwd())]);
+    rig.screen("bash-wide.ansi");
+    let err = refusal(&rig.run(&["answer", ID, "--choose", "1"]), 5);
+    assert!(
+        err.contains("it shows a permission prompt, not a question"),
+        "{err}"
+    );
+    rig.state(&[waiting(rig.cwd())]);
+    question_screen(&rig, "one-wide.ansi");
+    let err = refusal(&rig.run(&["answer", ID, "--option", "1"]), 5);
+    assert!(
+        err.contains("it shows a question, not a permission prompt"),
+        "{err}"
+    );
+    assert_eq!(rig.keys(), "");
 }
 
 #[test]

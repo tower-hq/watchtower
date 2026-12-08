@@ -203,12 +203,12 @@ fn is_hint(row: &str) -> bool {
 
 /// A rule from column 0 to the row's end, with the session name inside
 /// (`──── name ─`) or without.
-fn is_bottom_rule(row: &str) -> bool {
+pub(crate) fn is_bottom_rule(row: &str) -> bool {
     row.starts_with(RULE) && row.ends_with(RULE) && row.chars().filter(|&c| c == RULE).count() >= 4
 }
 
 /// A row of `─` alone, as wide as the bottom rule (one column of slack).
-fn is_top_rule(row: &str, width: usize) -> bool {
+pub(crate) fn is_top_rule(row: &str, width: usize) -> bool {
     let n = row.chars().count();
     !row.is_empty() && row.chars().all(|c| c == RULE) && n + 1 >= width && n <= width + 1
 }
@@ -579,6 +579,26 @@ mod tests {
         .unwrap();
         let rows: Vec<&str> = question.lines().collect();
         assert_eq!(parse(&rows), None);
+        // 2.1.339's question dialogs and plan approval end their hint with
+        // `Esc to cancel` above the bottom rule too; their options differ.
+        for name in [
+            "one-wide.txt",
+            "long-narrow.txt",
+            "two-fruit-wide.txt",
+            "two-review-wide.txt",
+            "multi-wide.txt",
+            "plan-wide.txt",
+            "plan-narrow.txt",
+        ] {
+            let text = std::fs::read_to_string(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("tests/fixtures/question")
+                    .join(name),
+            )
+            .unwrap();
+            let rows: Vec<&str> = text.lines().collect();
+            assert_eq!(parse(&rows), None, "{name}");
+        }
     }
 
     #[test]

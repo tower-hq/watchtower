@@ -53,8 +53,9 @@ pub enum Command {
     Usage { json: bool },
     /// `tower usage --help`: the usage of `tower usage` alone.
     UsageHelp,
-    /// `tower answer <id or name> (--option … | --show)`: answer a session's
-    /// permission prompt, or show it (doc/0055).
+    /// `tower answer <id or name> (--option … | --choose … | --text … |
+    /// --show)`: answer a session's permission prompt (doc/0055) or question
+    /// (doc/0056), or show it.
     Answer(crate::answer::AnswerArgs),
     /// `tower answer --help`.
     AnswerHelp,
@@ -178,6 +179,8 @@ Usage: tower [--version | --help]
        tower usage [--json]
        tower answer <id or name> (--option <n|yes|no> [--expect <text>] | --show)
                     [--account <name>]
+       tower answer <id or name> (--choose <n[,n…]> | --text <answer>)… [--expect <text>]
+                    [--account <name>]
        tower send <id or name> [--account <name>] (--text <text> | -- <text>)
        tower update [--check | --version vX.Y.Z] [--force] [--allow-unsigned]
 
@@ -206,7 +209,7 @@ Commands:
                  still running, owner unknown or another account)
   open           Start tower on one session; see `tower open --help`
   usage          Print each account's plan limits; see `tower usage --help`
-  answer         Answer a session's permission prompt; see `tower answer --help`
+  answer         Answer a session's permission prompt or question; see `tower answer --help`
   send           Send a session its next prompt; see `tower send --help`
   update         Replace this binary with the latest GitHub release, after
                  checking its signature, its checksum and that it runs
