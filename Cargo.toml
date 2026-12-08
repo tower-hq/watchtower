@@ -1,6 +1,6 @@
 [package]
 name = "watchtower"
-version = "0.7.3"
+version = "0.7.4"
 edition = "2024"
 rust-version = "1.88"
 description = "A terminal UI over Claude Code background sessions, across several accounts"
