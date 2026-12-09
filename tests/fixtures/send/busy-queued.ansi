@@ -1,0 +1,40 @@
+
+[31m ▐[40m▛███▛█[39m[49m   [1mClaude Code[0m[39m[49m [2m[37mv2.1.340[0m[39m[49m
+[31m▝▜[40m█████[49m█▀[39m  [2m[37mHaiku 5.5 · Claude Pro[0m[39m[49m
+[31m ▝▝   ▝▝ [39m  [2m[37m/home/user/projects/demo-app[0m[39m[49m
+
+
+[37m[40m❯ [97mReply with the single word READY, without using tools.[39m
+
+[97m[49m●[39m READY
+
+[2m[37m✻[0m[39m[49m [2m[37mBaked for 2s · done 11:23 AM
+
+[0m[37m[40m❯ [97mReply with the single word PASTED1, without using tools.[39m
+
+[97m[49m●[39m PASTED1
+
+[2m[37m✻[0m[39m[49m [2m[37mBaked for 2s · done 11:24 AM
+
+[0m[37m[40m❯ [97mWithout using tools, write a 500-word story about a lighthouse keeper. End it with the word FIN.[39m
+
+[97m[49m●[39m The Keeper of Halden Point
+
+  For thirty-one years, Edith Marrow climbed the one hundred and twelve iron steps of the Halden Point lighthouse every
+  evening at dusk. She carried a tin of paraffin in one hand and a rag in the other, and she never once paused on the
+  landings to catch her breath. Her husband, Thomas, had teased her about that stubbornness on the day they arrived. Two
+  years later he was buried in the churchyard above the cove, and the stubbornness became the only thing holding the
+  light together.
+
+
+[37m[40m❯ Now reply with the single word QUEUED2, without using tools.[39m
+[2m[37m[49m  ⎿  Queued · ctrl+x ctrl+s to send now[0m[39m[49m
+
+
+
+
+
+[37m─────────────────────────────────────────────────────────────────────────────────────────────────────────── build-demo ─
+[2m❯ [39mPress up to edit queued messages[0m[39m[49m
+[37m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [93m⏵⏵ auto mode on[2m[37m (shift+tab to cycle) · ← 1 agent · esc to interrupt[0m[39m[49m

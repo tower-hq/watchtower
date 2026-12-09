@@ -44,8 +44,9 @@ rules; delete it to get tower's version.
 `tower status` polls every account once and prints the merged sessions as a short table;
 `tower status --json` prints them as JSON with `config` (the config file and whether it
 was found), `features` (what this tower can do for a program that drives it, such as
-`"open"`, `"open-solo"`, `"usage"`, `"answer"`, `"send"` and `"answer-question"`, [0053](../0053-open-one-session.md), [0054](../0054-usage-command.md), [0055](../0055-answer-and-send.md), [0056](../0056-answer-questions.md)), `sessions` (id, name, folder, state, group, owning account and its command,
-last change time, running subagents) and `errors` (accounts whose listing failed). The table starts with a
+`"open"`, `"open-solo"`, `"usage"`, `"answer"`, `"send"`, `"answer-question"` and `"send-other-build"`, [0053](../0053-open-one-session.md), [0054](../0054-usage-command.md), [0055](../0055-answer-and-send.md), [0056](../0056-answer-questions.md), [0057](../0057-send-to-another-build.md)), `accounts` (each account, its command and the Claude Code `version` that command runs now), `sessions` (id, name, folder, state, group, owning account and its command,
+the Claude Code `version` its process runs, last change time, running subagents) and `errors` (accounts whose listing failed).
+A `version` is `null` when it cannot be read: a stopped session, an npm install, macOS for now. The table starts with a
 `config: <path>` line. It reads `state.json` but never writes it, so it is safe to run next to a running
 tower. Exit code 0 when at least one account was listed, 1 when every listing failed, 2 for
 a config error. The format is in [0010](../0010-orchestrator.md).
@@ -169,10 +170,22 @@ tower send fix-flaky-test -- 'rebase on main'              # its next prompt
   it once the session has the text. A session waiting on a prompt or a question is
   refused: answer it first. If Claude Code asks to trust the folder, tower answers nothing
   and fails.
-- Exit codes: 0 done, 1 failed or not confirmed, 2 bad arguments or config, 3 folder not
+- **A session on an older Claude Code build.** Claude Code updates itself, and a running
+  session stays on the build it started with; `claude --resume` from the new build refuses
+  it. Tower then attaches in its hidden terminal and types the text into the session's
+  prompt box as a paste, then `Enter`, only while the box is empty and no dialog shows, and
+  confirms it from the screen and the session list, never from Claude Code's files
+  ([0057](../0057-send-to-another-build.md)). It types nothing into a box that already
+  holds text, and no text with control characters other than line breaks and tabs (exit
+  6). To bring the session onto the installed build, restart it when it is idle (`U` in
+  tower, or `claude respawn <id>`).
+- Exit codes: 0 done, 1 failed or not confirmed (after typing into a session on an older
+  build, the text may have been sent: look before sending it again), 2 bad arguments or
+  config, 3 folder not
   trusted (a session `tower send` wakes), 4 refused (not found, several, owner, inside Claude
   Code, the folder gone), 5 not in a state for it (no prompt or question waiting, an option
   other than Yes or No, answers that do not fit the questions, a question already partly
-  answered, plan approval, `--expect` not shown, a session waiting on a dialog). Every failure is one line
+  answered, plan approval, `--expect` not shown, a session waiting on a dialog), 6 a session
+  on another Claude Code build into which tower typed nothing. Every failure is one line
   on stderr, except that a woken session's says what `tower wake` says. `--help` after
-  either prints its usage.
+  either prints its usage. `tower send` takes about 15 s at most, about 30 s when it types.

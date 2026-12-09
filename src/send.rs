@@ -20,6 +20,10 @@
 //!   confirmed when its `state` changes. A trust dialog is closed at once,
 //!   unanswered. Then the PTY is closed; the session keeps running and keeps
 //!   the text.
+//! - **Live, on another Claude Code build** (doc/0057): `--resume` from the
+//!   installed build refuses a session that runs another one. When it ends
+//!   that way, tower types the text into an attach instead, checking the
+//!   screen before each key ([`crate::send_other_build`]).
 
 use std::collections::HashSet;
 use std::io::Write;
@@ -28,17 +32,20 @@ use std::time::{Duration, Instant};
 
 use crate::answer::{self, Host, fail, find_target, owner_of, row_state};
 use crate::attach::printable;
+use crate::builds;
 use crate::cli::{CliRunner, CommandLine};
 use crate::config::{Account, Config};
 use crate::control::{self, EXIT_FAILED, EXIT_OK, EXIT_REFUSED, EXIT_STATE, EXIT_USAGE};
-use crate::headless::{self, Headless};
+use crate::headless::{self, ClientEnd, Headless};
 use crate::listing::{Session, State, Status};
 use crate::paths::Dirs;
 use crate::reply::{END_OF_OPTIONS, MAX_TEXT_BYTES};
+use crate::send_other_build::{self, Builds, Typing};
 use crate::sidecar::AccountSource;
 use crate::wake;
 
-/// The whole command, at most (doc/0055).
+/// The whole command, at most (doc/0055), before it types the text into an
+/// attach, which takes up to [`send_other_build::TOTAL`] more (doc/0057).
 pub const TOTAL: Duration = Duration::from_secs(15);
 /// How long the session may take to take the text.
 pub const CONFIRM_WAIT: Duration = Duration::from_secs(10);
@@ -47,7 +54,7 @@ pub const WAKE_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long the client may take to draw the session once it has the text.
 pub const OPEN_WAIT: Duration = Duration::from_secs(3);
 /// The pause between two listings while confirming.
-const LISTING_PAUSE: Duration = Duration::from_millis(250);
+pub(crate) const LISTING_PAUSE: Duration = Duration::from_millis(250);
 
 /// The arguments of `tower send`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,9 +86,18 @@ it), its sessionId, or its exact name, across every account tower polls.
   keeps running.
 - A session waiting on a permission prompt or a question is refused: answer it
   first (`tower answer`).
+- A live session that runs another Claude Code build than the installed one
+  (Claude Code updated itself since it started) refuses `claude --resume`.
+  Tower then attaches, as you would, and types the text into its prompt box as
+  a paste, then Enter, only while the box is empty and no dialog shows, and
+  confirms as above. It types nothing into a box that already holds text, and
+  no text with control characters other than line breaks and tabs.
+  Restarting the session when it is idle (`claude respawn <id>`) brings it
+  onto the installed build.
 
 The text is trimmed, may span lines, and is at most 100 KiB. A text that starts
-with `-` goes after `--`.
+with `-` goes after `--`. The command takes about 15 s at most, about 30 s when
+it types into an attach.
 
 Options:
   --text <text>     The text (or give it after `--`)
@@ -91,11 +107,14 @@ Options:
 It does not run inside a Claude Code session (CLAUDECODE set).
 
 Exit codes: 0 sent, 1 failed (claude failed or started a copy, the folder is
-not trusted for the account, or the session did not take the text), 2 bad
-arguments or config, 3 folder not trusted (a session woken as `tower wake`
-wakes it), 4 refused (not found, several sessions with the name, owner unknown
-or another account, inside a Claude Code session, the folder gone), 5 the
-session waits on a prompt or a dialog.
+not trusted for the account, or the session did not take the text; after
+typing into an attach, the text may have been sent: look before you send it
+again), 2 bad arguments or config, 3 folder not trusted (a session woken as
+`tower wake` wakes it), 4 refused (not found, several sessions with the name,
+owner unknown or another account, inside a Claude Code session, the folder
+gone), 5 the session waits on a prompt or a dialog, 6 the session runs another
+Claude Code build and tower typed nothing (a control character in the text,
+text already in its input line, no prompt box, or the attach failed).
 ";
 
 /// Parses the arguments after `send`; `Ok(None)` for `--help`.
@@ -170,7 +189,7 @@ pub fn parse_args(rest: &[&str]) -> Result<Option<SendArgs>, String> {
 
 /// What the session was doing when the text was sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Doing {
+pub(crate) enum Doing {
     /// `status: idle`: the text is its next prompt.
     Idle,
     /// `busy` with `state: working`: a turn runs, the text is queued.
@@ -181,9 +200,21 @@ enum Doing {
     Background,
 }
 
+impl Doing {
+    /// What a live row is doing; `None` when it is neither idle nor busy.
+    pub(crate) fn of(s: &Session) -> Option<Doing> {
+        match s.status {
+            Some(Status::Idle) => Some(Doing::Idle),
+            Some(Status::Busy) if s.state == Some(State::Working) => Some(Doing::Turn),
+            Some(Status::Busy) => Some(Doing::Background),
+            _ => None,
+        }
+    }
+}
+
 /// Where the text went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Taken {
+pub(crate) enum Taken {
     /// An idle session runs it now.
     Next,
     /// A busy session runs it after the current turn.
@@ -249,17 +280,12 @@ pub fn send(
         );
     }
 
-    let doing = match s.status {
-        Some(Status::Idle) => Doing::Idle,
-        Some(Status::Busy) if s.state == Some(State::Working) => Doing::Turn,
-        Some(Status::Busy) => Doing::Background,
-        _ => {
-            return fail(
-                err,
-                EXIT_STATE,
-                &format!("{name} is neither idle nor busy ({})", row_state(s)),
-            );
-        }
+    let Some(doing) = Doing::of(s) else {
+        return fail(
+            err,
+            EXIT_STATE,
+            &format!("{name} is neither idle nor busy ({})", row_state(s)),
+        );
     };
     let id = s.id.clone().expect("find_target checked the id");
     let Some(session_id) = s.session_id.clone() else {
@@ -325,24 +351,25 @@ pub fn send(
         );
     }
     client.close();
-    match result {
-        Ok(taken) => {
-            if !known {
-                answer::record_asked(dirs, s, owner, err);
-            }
-            let what = match taken {
-                Taken::Next => "its next prompt",
-                Taken::Queued => "queued after the current turn",
-            };
-            let line = printable(&format!(
-                "sent to {id} · {name} under {} · {what}",
-                owner.name
-            ));
-            if writeln!(out, "{line}").and_then(|()| out.flush()).is_err() {
-                return EXIT_FAILED;
-            }
-            EXIT_OK
+    let sent = |taken: Taken, out: &mut dyn Write, err: &mut dyn Write| -> u8 {
+        if !known {
+            answer::record_asked(dirs, s, owner, err);
         }
+        let what = match taken {
+            Taken::Next => "its next prompt",
+            Taken::Queued => "queued after the current turn",
+        };
+        let line = printable(&format!(
+            "sent to {id} · {name} under {} · {what}",
+            owner.name
+        ));
+        if writeln!(out, "{line}").and_then(|()| out.flush()).is_err() {
+            return EXIT_FAILED;
+        }
+        EXIT_OK
+    };
+    match result {
+        Ok(taken) => sent(taken, out, err),
         Err(Failure::Copied(new_id)) => {
             control::save_owner(
                 &dirs.state_file(),
@@ -371,6 +398,42 @@ pub fn send(
                 cwd.display()
             ),
         ),
+        Err(Failure::Ended(end)) => {
+            // Another Claude Code build (doc/0057): its message on the
+            // screen, or a failure while the two builds are known to differ.
+            let refused = send_other_build::refused_for_build(&end.rows);
+            let session = target.build().map(str::to_owned);
+            let installed = (refused || (end.exited_non_zero() && session.is_some()))
+                .then(|| {
+                    let versions = runner
+                        .clone()
+                        .with_timeout(host.scaled(builds::VERSION_TIMEOUT));
+                    builds::installed(&versions, owner)
+                })
+                .flatten();
+            let builds = Builds { session, installed };
+            if !send_other_build::is_other_build(refused, &end, &builds) {
+                return fail(
+                    err,
+                    EXIT_FAILED,
+                    &format!(
+                        "{name} ({id}): `claude --resume` ended before the session had the text: \
+                         {}",
+                        end.how
+                    ),
+                );
+            }
+            let typing = Typing {
+                initial: s,
+                owner,
+                text: &args.text,
+                builds: &builds,
+            };
+            match send_other_build::type_text(&typing, runner, host) {
+                Ok(taken) => sent(taken, out, err),
+                Err((code, text)) => fail(err, code, &text),
+            }
+        }
         Err(Failure::Other(text)) => fail(err, EXIT_FAILED, &format!("{name} ({id}): {text}")),
     }
 }
@@ -381,6 +444,8 @@ enum Failure {
     Copied(String),
     /// The trust dialog showed.
     Untrusted,
+    /// The client ended first.
+    Ended(ClientEnd),
     /// Anything else, for people.
     Other(String),
 }
@@ -434,11 +499,8 @@ impl Watch<'_> {
                 }
                 next_listing = Instant::now() + LISTING_PAUSE;
             }
-            if let Some(event) = client.ended() {
-                let how = headless::ending(event, &rows);
-                return Err(Failure::Other(format!(
-                    "`claude --resume` ended before the session had the text: {how}"
-                )));
+            if let Some(end) = client.end() {
+                return Err(Failure::Ended(end));
             }
             if Instant::now() >= deadline {
                 let wanted = if self.doing == Doing::Turn {
@@ -455,19 +517,23 @@ impl Watch<'_> {
         }
     }
 
-    /// Whether the row shows that the text started a turn: for an idle
-    /// session busy, waiting on something, or another state; for one busy
-    /// with background work, waiting or another state (`done` to `working`),
-    /// as it was busy already. Never for a running turn, whose text queues.
+    /// [`moved_on`] from the row the text was sent to.
     fn moved_on(&self, row: &Session) -> bool {
-        let waiting = row.status == Some(Status::Waiting) || row.waiting_for.is_some();
-        match self.doing {
-            Doing::Idle => {
-                row.status == Some(Status::Busy) || waiting || row.state != self.initial.state
-            }
-            Doing::Background => waiting || row.state != self.initial.state,
-            Doing::Turn => false,
-        }
+        moved_on(self.initial, self.doing, row)
+    }
+}
+
+/// Whether `row` shows that the text started a turn, compared with
+/// `initial`, the row when it was sent: for an idle session busy, waiting on
+/// something, or another state; for one busy with background work, waiting
+/// or another state (`done` to `working`), as it was busy already. Never for
+/// a running turn, whose text queues.
+pub(crate) fn moved_on(initial: &Session, doing: Doing, row: &Session) -> bool {
+    let waiting = row.status == Some(Status::Waiting) || row.waiting_for.is_some();
+    match doing {
+        Doing::Idle => row.status == Some(Status::Busy) || waiting || row.state != initial.state,
+        Doing::Background => waiting || row.state != initial.state,
+        Doing::Turn => false,
     }
 }
 
@@ -492,12 +558,21 @@ fn shows_prompt_box(rows: &[String]) -> bool {
 /// Whether a queued text shows under the running turn
 /// (`⎿  Queued · ctrl+x ctrl+s to send now`).
 fn shows_queued(rows: &[String]) -> bool {
-    rows.iter().any(|r| {
-        r.trim_start()
-            .trim_start_matches('⎿')
-            .trim_start()
-            .starts_with("Queued")
-    })
+    queued_rows(rows) > 0
+}
+
+/// How many queued texts show under the running turn: rows that start with
+/// `Queued`, after blanks and a `⎿`.
+pub(crate) fn queued_rows<S: AsRef<str>>(rows: &[S]) -> usize {
+    rows.iter()
+        .filter(|r| {
+            r.as_ref()
+                .trim_start()
+                .trim_start_matches('⎿')
+                .trim_start()
+                .starts_with("Queued")
+        })
+        .count()
 }
 
 #[cfg(test)]

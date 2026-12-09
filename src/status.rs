@@ -12,8 +12,11 @@
 //! empty one, with a warning on stderr.
 //!
 //! The JSON (doc/0010) is an object with `config` (the config file used and
-//! whether it was found), `features` ([`FEATURES`], doc/0053), `sessions` and
-//! `errors`. A failed
+//! whether it was found), `features` ([`FEATURES`], doc/0053), `accounts`
+//! (each account's installed Claude Code build, doc/0057), `sessions` (each
+//! with the build its process runs, doc/0057) and `errors`. The installed
+//! builds are asked right after each account's listing
+//! ([`poll_with_builds`]), only for the JSON. A failed
 //! account poll goes to `errors` and does not fail the command:
 //! [`exit_code`] is 0 when at least one account was listed, 1 when none
 //! was, and `main` uses 2 for a config error.
@@ -24,6 +27,7 @@ use serde::Serialize;
 
 use crate::activity;
 use crate::attach::printable;
+use crate::builds;
 use crate::cli::CliRunner;
 use crate::config::{Account, Config, ConfigSource};
 use crate::groups::{self, Group};
@@ -38,7 +42,9 @@ use crate::subagents::{self, Subagent};
 /// `features`. The one place they are kept: a new capability adds its name
 /// here, and its decision says so. `usage` is `tower usage` (doc/0054);
 /// `answer` and `send` are `tower answer` and `tower send` (doc/0055);
-/// `answer-question` is `tower answer`'s `--choose` and `--text` (doc/0056).
+/// `answer-question` is `tower answer`'s `--choose` and `--text` (doc/0056);
+/// `send-other-build` is `tower send` typing into a session that runs
+/// another Claude Code build (doc/0057).
 pub const FEATURES: &[&str] = &[
     "open",
     "open-solo",
@@ -46,6 +52,7 @@ pub const FEATURES: &[&str] = &[
     "answer",
     "send",
     "answer-question",
+    "send-other-build",
 ];
 
 /// Exit code when no account could be listed.
@@ -67,6 +74,10 @@ pub struct Row {
     pub status: Option<Status>,
     pub waiting_for: Option<WaitingFor>,
     pub pid: Option<u32>,
+    /// The Claude Code build its live process runs, from `/proc/<pid>/exe`
+    /// (doc/0057); `null` without a live process, a pid the reuse guard did
+    /// not accept, or a path that names no version.
+    pub version: Option<String>,
     pub started_at: Option<i64>,
     /// The owning account's name, or `"?"` when unknown (doc/0003).
     pub account: String,
@@ -82,6 +93,18 @@ pub struct Row {
     /// `startedAt`. Empty unless the row is live and `working` and tower's
     /// hooks recorded some ([`add_subagents`]).
     pub subagents: Vec<Subagent>,
+}
+
+/// A configured account and the Claude Code build its command runs now
+/// (doc/0057).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountInfo {
+    pub account: String,
+    pub account_command: String,
+    /// The first word of `<command> --version` when it looks like a
+    /// version; `null` when it failed, timed out or printed something else.
+    pub version: Option<String>,
 }
 
 /// An account whose listing failed.
@@ -117,6 +140,9 @@ pub struct Report {
     pub config: ConfigInfo,
     /// [`FEATURES`] (doc/0053).
     pub features: &'static [&'static str],
+    /// Every configured account, in config order, with its installed build
+    /// (doc/0057).
+    pub accounts: Vec<AccountInfo>,
     pub sessions: Vec<Row>,
     pub errors: Vec<AccountError>,
 }
@@ -146,15 +172,50 @@ pub fn last_change_at(session: &Session, sidecar: &Sidecar, now_ms: i64) -> Opti
 /// results in config order. A listing call that panics, or whose thread
 /// cannot be started, is that account's error.
 pub fn poll_all(accounts: &[Account], runner: &CliRunner) -> Vec<Result<Listing, String>> {
+    per_account(accounts, |account| {
+        runner.list_sessions(account).map_err(|e| e.to_string())
+    })
+    .into_iter()
+    .map(|result| result.and_then(|polled| polled))
+    .collect()
+}
+
+/// [`poll_all`], and on each account's thread right after its listing, its
+/// installed build ([`builds::installed`] through `version_runner`, doc/0057),
+/// both in config order. The accounts still run side by side, and one
+/// account's command never runs twice at once; `--version` takes about 10 ms.
+pub fn poll_with_builds(
+    accounts: &[Account],
+    runner: &CliRunner,
+    version_runner: &CliRunner,
+) -> (Vec<Result<Listing, String>>, Vec<Option<String>>) {
+    per_account(accounts, |account| {
+        let listing = runner.list_sessions(account).map_err(|e| e.to_string());
+        (listing, builds::installed(version_runner, account))
+    })
+    .into_iter()
+    .map(|result| match result {
+        Ok((listing, build)) => (listing, build),
+        Err(e) => (Err(e), None),
+    })
+    .unzip()
+}
+
+/// Runs `work` for every account, each on its own thread, and returns the
+/// results in config order; a thread that cannot start or panics is that
+/// account's error.
+fn per_account<T: Send>(
+    accounts: &[Account],
+    work: impl Fn(&Account) -> T + Sync,
+) -> Vec<Result<T, String>> {
+    let work = &work;
     std::thread::scope(|scope| {
         let handles: Vec<_> = accounts
             .iter()
             .map(|account| {
                 std::thread::Builder::new()
                     .name(format!("status-{}", account.name))
-                    .spawn_scoped(scope, move || {
-                        runner.list_sessions(account).map_err(|e| e.to_string())
-                    })
+                    .spawn_scoped(scope, move || work(account))
             })
             .collect();
         handles
@@ -162,7 +223,7 @@ pub fn poll_all(accounts: &[Account], runner: &CliRunner) -> Vec<Result<Listing,
             .map(|h| match h {
                 Ok(h) => h
                     .join()
-                    .unwrap_or_else(|_| Err("the listing worker panicked".to_owned())),
+                    .map_err(|_| "the listing worker panicked".to_owned()),
                 Err(e) => Err(format!("cannot start the listing worker: {e}")),
             })
             .collect()
@@ -176,6 +237,10 @@ pub fn poll_all(accounts: &[Account], runner: &CliRunner) -> Vec<Result<Listing,
 pub struct Merged {
     /// The merged sessions with their resolved owners, in display order.
     pub sessions: Vec<MergedSession>,
+    /// Parallel to `sessions`: the Claude Code build each row's live
+    /// process runs (doc/0057), read only for a pid the reuse guard
+    /// accepted.
+    pub builds: Vec<Option<String>>,
     /// The accounts whose listing failed.
     pub errors: Vec<AccountError>,
     /// Warnings for stderr: rows the parser skipped.
@@ -227,33 +292,47 @@ pub fn merge(
     );
     let mut resolver = Resolver::new(&config.accounts, home, environ);
     let sessions = resolver.merge(&listings, &adopted);
+    // The exe link only of a process the guard accepted for its row.
+    let builds = sessions
+        .iter()
+        .map(|m| {
+            let pid = m.session.pid.filter(|_| resolver.accepted(&m.session))?;
+            builds::of_process(environ, pid)
+        })
+        .collect();
     Merged {
         sessions,
+        builds,
         errors,
         warnings,
     }
 }
 
 /// Builds the report from one poll result per configured account (in
-/// config order). Also returns warnings for stderr: rows the parser
-/// skipped.
+/// config order) and the accounts' installed builds (in config order; a
+/// missing entry is `null`). Also returns warnings for stderr: rows the
+/// parser skipped.
+#[allow(clippy::too_many_arguments)]
 pub fn build(
     config: &Config,
     source: &ConfigSource,
     home: &Path,
     results: Vec<Result<Listing, String>>,
+    installed: &[Option<String>],
     sidecar: &Sidecar,
     environ: &dyn EnvironReader,
     now_ms: i64,
 ) -> (Report, Vec<String>) {
     let Merged {
         sessions: merged,
+        builds,
         errors,
         warnings,
     } = merge(config, home, results, sidecar, environ);
     let sessions = merged
         .into_iter()
-        .map(|m| {
+        .zip(builds)
+        .map(|(m, version)| {
             let account_command = m
                 .owner
                 .account()
@@ -270,6 +349,7 @@ pub fn build(
                 status: s.status.clone(),
                 waiting_for: s.waiting_for.clone(),
                 pid: s.pid,
+                version,
                 started_at: s.started_at,
                 account: m.owner.label().to_owned(),
                 account_command,
@@ -280,11 +360,22 @@ pub fn build(
             }
         })
         .collect();
+    let accounts = config
+        .accounts
+        .iter()
+        .enumerate()
+        .map(|(i, a)| AccountInfo {
+            account: a.name.clone(),
+            account_command: a.command.clone(),
+            version: installed.get(i).cloned().flatten(),
+        })
+        .collect();
     let config = ConfigInfo::of(source);
     (
         Report {
             config,
             features: FEATURES,
+            accounts,
             sessions,
             errors,
         },
@@ -411,7 +502,8 @@ mod tests {
                 "usage",
                 "answer",
                 "send",
-                "answer-question"
+                "answer-question",
+                "send-other-build"
             ]
         );
         let report = Report {
@@ -420,11 +512,20 @@ mod tests {
                 found: true,
             },
             features: FEATURES,
+            accounts: vec![AccountInfo {
+                account: "main".into(),
+                account_command: "claude".into(),
+                version: Some("2.1.340".into()),
+            }],
             sessions: Vec::new(),
             errors: Vec::new(),
         };
         let json: serde_json::Value = serde_json::from_str(&to_json(&report)).unwrap();
         assert_eq!(json["features"], serde_json::json!(FEATURES));
+        assert_eq!(
+            json["accounts"],
+            serde_json::json!([{"account": "main", "accountCommand": "claude", "version": "2.1.340"}])
+        );
     }
 
     #[test]
@@ -457,5 +558,87 @@ mod tests {
             ..session.clone()
         };
         assert_eq!(last_change_at(&done, &sidecar, 99), Some(99));
+    }
+
+    /// The process reads of three live rows (doc/0057): a Claude Code worker
+    /// on a build an update removed, a worker whose `stat` cannot be read
+    /// (so the pid-reuse guard does not accept it), and a worker run by
+    /// `node`.
+    struct Workers;
+
+    impl EnvironReader for Workers {
+        fn config_dir_var(&self, _pid: u32) -> std::io::Result<Option<std::ffi::OsString>> {
+            Ok(None)
+        }
+
+        fn cmdline(&self, pid: u32) -> std::io::Result<Vec<u8>> {
+            Ok(match pid {
+                101 | 102 => b"claude\0bg-spare\0--bg-spare\0/tmp/sock\0".to_vec(),
+                _ => b"node\0/usr/lib/node_modules/@anthropic-ai/claude-code/cli.js\0".to_vec(),
+            })
+        }
+
+        fn exe(&self, pid: u32) -> std::io::Result<std::path::PathBuf> {
+            Ok(match pid {
+                101 => "/home/user/.local/share/claude/versions/2.1.339 (deleted)".into(),
+                102 => "/home/user/.local/share/claude/versions/2.1.340".into(),
+                _ => "/usr/bin/node".into(),
+            })
+        }
+
+        fn start_ticks(&self, pid: u32) -> std::io::Result<u64> {
+            if pid == 102 {
+                return Err(std::io::ErrorKind::PermissionDenied.into());
+            }
+            Ok(u64::from(pid) * 10)
+        }
+    }
+
+    #[test]
+    fn a_build_is_read_only_for_a_process_the_guard_accepted() {
+        let home = std::path::Path::new("/home/user");
+        let config = Config::defaults(home);
+        let row = |n: u32, pid: Option<u32>| Session {
+            id: Some(format!("{n:08x}")),
+            session_id: Some(format!("{n:08x}-0000-4000-8000-000000000000")),
+            pid,
+            status: pid.map(|_| Status::Idle),
+            state: Some(State::Done),
+            ..Session::default()
+        };
+        let listing = Listing {
+            sessions: vec![
+                row(1, Some(101)),
+                row(2, Some(102)),
+                row(3, Some(103)),
+                row(4, None),
+            ],
+            warnings: Vec::new(),
+        };
+        let merged = merge(
+            &config,
+            home,
+            vec![Ok(listing)],
+            &Sidecar::default(),
+            &Workers,
+        );
+        assert_eq!(merged.builds.len(), merged.sessions.len());
+        let by_pid: Vec<(Option<u32>, Option<&str>)> = merged
+            .sessions
+            .iter()
+            .zip(&merged.builds)
+            .map(|(m, b)| (m.session.pid, b.as_deref()))
+            .collect();
+        assert_eq!(
+            by_pid,
+            [
+                (Some(101), Some("2.1.339")),
+                // Not accepted by the guard: its exe link is not read.
+                (Some(102), None),
+                // Accepted, but `node` names no version.
+                (Some(103), None),
+                (None, None),
+            ]
+        );
     }
 }

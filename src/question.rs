@@ -44,11 +44,16 @@ const UNCHECKED: &str = "[ ] ";
 const ANSWERED: &str = " ✔";
 const SUBMIT_TAB: &str = "Submit";
 
-/// How a cell is drawn, as far as the dialog's reading needs it.
+/// How a cell is drawn, as far as the dialog's and the prompt box's
+/// reading needs it ([`crate::promptbox`], doc/0057). Only single fields are
+/// compared, never whole looks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Look {
     pub fg: vt100::Color,
     pub inverse: bool,
+    /// Drawn dim (SGR 2): a placeholder or a suggestion in the prompt box,
+    /// not typed text.
+    pub dim: bool,
 }
 
 /// One screen row: its text, trailing blanks trimmed, and the look of each
@@ -92,6 +97,7 @@ pub fn rows_of(screen: &vt100::Screen) -> Vec<Row> {
                 let look = Look {
                     fg: cell.fgcolor(),
                     inverse: cell.inverse(),
+                    dim: cell.dim(),
                 };
                 let contents = cell.contents();
                 if contents.is_empty() {

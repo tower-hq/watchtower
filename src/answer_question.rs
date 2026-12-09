@@ -567,6 +567,7 @@ mod tests {
             .map(|i| Look {
                 fg,
                 inverse: inverse.is_some_and(|(a, b)| i >= a && i < b),
+                dim: false,
             })
             .collect();
         Row {

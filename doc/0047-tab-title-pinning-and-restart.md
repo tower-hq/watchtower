@@ -1,6 +1,6 @@
 # 0047. Attention in the tab title, pinned sessions, restart after an update
 
-- Status: Accepted · 2026-10-31
+- Status: Accepted · 2026-10-31 · versions reported in `tower status --json` (not in the TUI) by [0057](0057-send-to-another-build.md)
 - Related: [0001](0001-thin-wrapper-over-claude-cli.md), [0003](0003-accounts-and-session-ownership.md), [0005](0005-attach-and-detach.md), [0009](0009-stop-remove-and-logs.md), [0017](0017-ownership-evidence-rules.md), [0018](0018-account-groups-and-handoff-guard.md), [0022](0022-tower-writes-its-own-config.md), [reference](reference/claude-code-cli.md#restarting-a-session-claude-respawn)
 - Amends: the title rule of [0007](0007-visual-only-attention.md) and [0020](0020-visual-styles.md); the groups of [0006](0006-session-states-and-grouping.md); the state file of [0002](0002-tech-stack-and-files.md); the keys of [0011](0011-keybindings.md); the rows of [0024](0024-settings-window.md); what passes to the terminal in [0045](0045-workspace-style.md); the pinning non-goal of [0014](0014-v1-scope.md), for tower's own list only
 
@@ -140,7 +140,10 @@ account picker first, as for `s`.
   and [0003](0003-accounts-and-session-ownership.md) rejected parsing it. `/proc/<pid>/exe` shows a
   versioned path, but that is no CLI output and [0001](0001-thin-wrapper-over-claude-cli.md) does
   not allow it for this. So tower says nothing about which sessions are old, and restarts what it
-  is asked to.
+  is asked to. *Amended by [0057](0057-send-to-another-build.md):* `tower status --json` reports
+  each session's build from that link (read only for a pid the reuse guard accepted) and each
+  account's installed one from `<command> --version`; the TUI still shows none and restarts what
+  it is asked to.
 
 ## Consequences
 

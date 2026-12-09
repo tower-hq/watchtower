@@ -65,6 +65,11 @@ pub const EXIT_REFUSED: u8 = 4;
 /// for it (no permission prompt waiting, an option tower does not press, a
 /// text that would wait behind a dialog).
 pub const EXIT_STATE: u8 = 5;
+/// `tower send` (doc/0057): the session runs another Claude Code build, so
+/// `--resume` cannot send to it, and tower typed nothing into its attach:
+/// the text holds a control character, its input line already holds text,
+/// its prompt box did not show, or the attach failed.
+pub const EXIT_OTHER_BUILD: u8 = 6;
 
 /// How often [`dispatch`] lists the account to learn the new session's
 /// `sessionId`, and the pause between tries.

@@ -165,6 +165,27 @@ Sanitized as the 2.1.339 `permission/` files: the trusted scratch folder became
 was changed, and the plan file's name carries the made-up `sessionId`
 `1a2b3c4d-0000-4000-8000-000000000000`. The session names were made up for the capture.
 
+### `send/` — the prompt box of an attach
+
+Claude Code **2.1.340** in WSL, captured 2026-12-09 for `tower send` typing into an attach
+([0057](../../doc/0057-send-to-another-build.md)): one background session, attached with
+`claude attach` in a tmux pane of 120 × 40 with `TERM=xterm-256color`, saved with `tmux
+capture-pane -p -e` (`.ansi`, with colours and the dim attribute, which the prompt box reader
+needs; lines only, no cursor moves) and `-p` (`.txt`). Tests draw a `.ansi` file in a `vt100`
+terminal of 40 × 120.
+
+| File | What it shows |
+|---|---|
+| `idle-empty` | An idle session, the box empty: `❯` and a no-break space, nothing after it. |
+| `typed` | `hello there` typed into the box, not sent: normal colour. |
+| `busy-empty` | A running turn, the box empty; the `❯` is dim. |
+| `busy-queued` | A running turn with a pasted prompt queued under it (`❯ Now reply …` / `⎿  Queued · ctrl+x ctrl+s to send now`); the box shows `Press up to edit queued messages`, dim, the `❯` dim too. |
+| `after-queued`, `after-pasted1` | Idle again after the turns that a paste and `Enter` started (`PASTED1`) and queued (`QUEUED2`). |
+| `multi-pasted` | A three-line paste in the box before `Enter`: three input rows, the continuation rows indented two spaces. |
+
+Sanitized: the folder is `/home/user/projects/demo-app`, the plan label in the banner `Claude
+Pro`, the session name `build-demo`.
+
 ### Exit codes
 
 | Command | Exit code | Source |

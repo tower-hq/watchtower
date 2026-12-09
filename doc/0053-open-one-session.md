@@ -1,6 +1,6 @@
 # 0053. `tower open`: start tower on one session, and `--solo`
 
-- Status: Accepted · 2026-12-01
+- Status: Accepted · 2026-12-01 · `features` gains `"send-other-build"` by [0057](0057-send-to-another-build.md)
 - Related: [0001](0001-thin-wrapper-over-claude-cli.md), [0003](0003-accounts-and-session-ownership.md), [0005](0005-attach-and-detach.md), [0007](0007-visual-only-attention.md), [0010](0010-orchestrator.md), [0011](0011-keybindings.md), [0016](0016-do-not-change-claude-code-defaults.md), [0017](0017-ownership-evidence-rules.md), [0018](0018-account-groups-and-handoff-guard.md), [0037](0037-git-summary-and-shell.md), [0044](0044-orchestrator-starts-and-wakes-sessions.md), [0045](0045-workspace-style.md), [0052](0052-remote-hosts.md) (draft), [CLI reference](reference/claude-code-cli.md)
 - Amends: the `tower status --json` object of [0010](0010-orchestrator.md) (a `features` field); [0044](0044-orchestrator-starts-and-wakes-sessions.md), whose session matching and listing `tower open` shares; [0045](0045-workspace-style.md), whose pane `--solo` shows alone, without its 100 × 24 minimum
 

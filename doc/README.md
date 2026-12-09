@@ -28,7 +28,7 @@ How to install and use tower is in [`guide/`](guide/getting-started.md), linked 
 | No. | Decision | Status |
 |---|---|---|
 | — | [Claude Code CLI behaviour Watchtower relies on](reference/claude-code-cli.md) | Reference |
-| 0001 | [Thin wrapper over the Claude Code CLI](0001-thin-wrapper-over-claude-cli.md) | Accepted (`/proc` exception amended by 0025, subagent hooks by 0029, `git status` by 0037, skill and command files and `plugin list` by 0042, the usage probe by 0043; a PTY client for the workspace style by 0045; process information per system by 0049; that client headless, reading the permission dialog, by 0055) |
+| 0001 | [Thin wrapper over the Claude Code CLI](0001-thin-wrapper-over-claude-cli.md) | Accepted (`/proc` exception amended by 0025, subagent hooks by 0029, `git status` by 0037, skill and command files and `plugin list` by 0042, the usage probe by 0043; a PTY client for the workspace style by 0045; process information per system by 0049; that client headless, reading the permission dialog, by 0055; the `exe` target reported as the session's build, and `--version` run, by 0057) |
 | 0002 | [Tech stack, config and state files](0002-tech-stack-and-files.md) | Accepted (config writing allowed by 0022, subagent files by 0029, templates folder by 0036; theme names and `[ui] color_depth` by 0038; `[usage]` and the `usage/` folder by 0043; `[ui] mouse`, `list_width`, `card_size` and `card_gap` by 0045; more theme names by 0046; `[ui] tab_title` and `pins` by 0047; a first start's file by 0048; `minisign-verify` by 0050; the usage cache and probe lock by 0054) |
 | 0003 | [Multiple accounts and session ownership](0003-accounts-and-session-ownership.md) | Accepted (`rm` routing amended by 0034) |
 | 0004 | [Continue a session under another account](0004-account-hand-off.md) | Accepted (empty prompt allowed by 0033) |
@@ -37,14 +37,14 @@ How to install and use tower is in [`guide/`](guide/getting-started.md), linked 
 | 0007 | [Attention is visual only](0007-visual-only-attention.md) | Accepted (rename wake amended by 0027; the workspace style's clipboard writes and focus by 0045; the terminal's title by 0047) |
 | 0008 | [New-session dialog](0008-new-session-dialog.md) | Accepted (`--settings` added by 0029; template key by 0036; slash-command suggestions by 0042; dispatch path shared with `tower dispatch` by 0044) |
 | 0009 | [Stop, remove and the logs panel](0009-stop-remove-and-logs.md) | Accepted (emulator size amended by 0025; scrolling amended by 0028; fetching and replay amended by 0030; remove fallback added by 0034) |
-| 0010 | [Orchestrator session](0010-orchestrator.md) | Accepted (`--settings` and `subagents` field added by 0029; role, rules and updating an unedited instruction file amended by 0044; `o` in the pane by 0045; the `features` field of `tower status --json` by 0053, `usage` in it by 0054, `answer` and `send` by 0055, `answer-question` by 0056) |
+| 0010 | [Orchestrator session](0010-orchestrator.md) | Accepted (`--settings` and `subagents` field added by 0029; role, rules and updating an unedited instruction file amended by 0044; `o` in the pane by 0045; the `features` field of `tower status --json` by 0053, `usage` in it by 0054, `answer` and `send` by 0055, `answer-question` by 0056; rows' `version`, `accounts` and `send-other-build` by 0057) |
 | 0011 | [Keybindings](0011-keybindings.md) | Accepted (rename key added by 0027; logs panel keys amended by 0028; template key by 0036; quick reply key by 0040; `!` shell key by 0037; slash-command menu keys by 0042; `r` refreshes usage by 0043; the workspace's terminal keys, `h`, `z` and `F2` by 0045; `P`, `U`, `Ctrl+U` by 0047; the welcome window's keys by 0048) |
 | 0012 | [Static musl build and distribution](0012-build-and-distribution.md) | Accepted (a macOS CI job that may fail by 0049; the release job, assets and checklist, signing, immutable releases and aarch64 by 0050; distro coverage noted 2026-11-01; macOS assets, per-OS checks and a required macOS CI job by 0051) |
 | 0013 | [No personal information in the repository](0013-privacy-and-repository-hygiene.md) | Accepted |
 | 0014 | [Scope of v1 and non-goals](0014-v1-scope.md) | Accepted (usage display non-goal superseded by 0043; PTY handling for the workspace style by 0045, and headless for `tower answer` and `tower send` by 0055; pinning in tower's own list by 0047; platforms other than Linux x86_64 superseded by 0049; macOS release downloads by 0051) |
 | 0015 | [Testing strategy](0015-testing-strategy.md) | Accepted |
 | 0016 | [Never change Claude Code's own behaviour](0016-do-not-change-claude-code-defaults.md) | Accepted (observe-only `--settings` hooks allowed by 0029; the usage probe's flags by 0043) |
-| 0017 | [Ownership evidence rules](0017-ownership-evidence-rules.md) | Accepted (`/proc` reads amended by 0025 and, per system, by 0049) |
+| 0017 | [Ownership evidence rules](0017-ownership-evidence-rules.md) | Accepted (`/proc` reads amended by 0025 and, per system, by 0049; the `exe` target reported as the session's build by 0057) |
 | 0018 | [Account groups and the hand-off guard](0018-account-groups-and-handoff-guard.md) | Accepted (open item on limit claims resolved for display only by 0043) |
 | 0019 | [Resume a past conversation into the background](0019-resume-past-sessions.md) | Accepted (`--settings` added by 0039) |
 | 0020 | [Visual styles: dashboard and minimal](0020-visual-styles.md) | Accepted (colour section superseded by 0021; spinner rule amended by 0032; `git` line and four-line strip by 0037; minimal columns and window titles fitted to the width, 2026-10-21; values wrap, titles cut and a two-row key line by 0041; group separators and the status line fitted to the width, 2026-10-21; plan usage by 0043; the opt-in workspace style by 0045; the terminal's title by 0047) |
@@ -74,15 +74,16 @@ How to install and use tower is in [`guide/`](guide/getting-started.md), linked 
 | 0044 | [The orchestrator starts and wakes sessions when asked](0044-orchestrator-starts-and-wakes-sessions.md) | Accepted (matching and listing shared with `tower open` by 0053, and with `tower answer` and `tower send` by 0055) |
 | 0045 | [Workspace style: Claude's terminal in a pane (first step)](0045-workspace-style.md) | Accepted (Home, group clicks, the wheel and cards, then the filled selected card, `card_gap`, attaches and the shell in the pane, the usage block and scroll hints, the pane's selection, the shell's history, zoom and `tiny` cards added 2026-10-31; tower's own title by 0047; preselected in the welcome window by 0048; the pane alone for `tower open --solo` by 0053; its PTY client reused headless by 0055) |
 | 0046 | [Colour themes from published palettes](0046-more-colour-themes.md) | Accepted |
-| 0047 | [Attention in the tab title, pinned sessions, restart after an update](0047-tab-title-pinning-and-restart.md) | Accepted |
+| 0047 | [Attention in the tab title, pinned sessions, restart after an update](0047-tab-title-pinning-and-restart.md) | Accepted (versions reported in `tower status --json`, not in the TUI, by 0057) |
 | 0048 | [First start: the welcome window and `tower setup`](0048-first-run-welcome.md) | Accepted |
 | 0049 | [Supported platforms](0049-supported-platforms.md) | Accepted (an aarch64 Linux release and a split `release.yml` by 0050; first use on a real Mac noted 2026-11-01; macOS release assets, `tower update` there and a required CI job by 0051) |
 | 0050 | [Signed releases, immutable releases and an ARM build](0050-signed-releases-and-arm.md) | Accepted (macOS assets and checks by 0051) |
 | 0051 | [macOS release downloads](0051-macos-release-downloads.md) | Accepted |
-| 0053 | [`tower open`: start tower on one session, and `--solo`](0053-open-one-session.md) | Accepted |
+| 0053 | [`tower open`: start tower on one session, and `--solo`](0053-open-one-session.md) | Accepted (`features` gains `send-other-build` by 0057) |
 | 0054 | [`tower usage`: each account's plan limits for a polling client](0054-usage-command.md) | Accepted |
-| 0055 | [`tower answer` and `tower send`: a session's permission prompt and next prompt from the command line](0055-answer-and-send.md) | Accepted (the hint row found by `Esc to cancel` among its parts, and `tower send` to a row busy only with background work, 2026-12-08; questions, `kind` and plan approval by 0056) |
+| 0055 | [`tower answer` and `tower send`: a session's permission prompt and next prompt from the command line](0055-answer-and-send.md) | Accepted (the hint row found by `Esc to cancel` among its parts, and `tower send` to a row busy only with background work, 2026-12-08; questions, `kind` and plan approval by 0056; typing into an attach for a session on another build, and exit 6, by 0057) |
 | 0056 | [`tower answer` answers questions](0056-answer-questions.md) | Accepted |
+| 0057 | [`tower send` to a session that runs another Claude Code build](0057-send-to-another-build.md) | Accepted |
 
 The reference document collects observed and documented Claude Code CLI
 behaviour (commands, JSON fields, output formats, exit codes). Decision files

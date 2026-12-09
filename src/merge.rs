@@ -214,7 +214,7 @@ pub fn is_claude_path(path: &Path) -> bool {
 
 /// `path` without the ` (deleted)` the kernel appends to the `exe` link of
 /// a process whose executable was removed or replaced.
-fn strip_deleted(path: &Path) -> &Path {
+pub(crate) fn strip_deleted(path: &Path) -> &Path {
     let bytes = path.as_os_str().as_bytes();
     Path::new(OsStr::from_bytes(
         bytes.strip_suffix(b" (deleted)").unwrap_or(bytes),
@@ -543,6 +543,16 @@ impl<'a> Resolver<'a> {
     /// The processes accepted so far.
     pub fn known(&self) -> &KnownProcesses {
         &self.known
+    }
+
+    /// Whether the pid-reuse guard holds `session`'s `pid` as the session's
+    /// own process ([`Self::is_listed_process`], doc/0017). For a resolver
+    /// that merged once, as `tower status` uses it: the rows whose process
+    /// passed the guard in that merge.
+    pub fn accepted(&self, session: &Session) -> bool {
+        session
+            .pid
+            .is_some_and(|pid| self.known.get(process_key(session), pid).is_some())
     }
 
     /// Merges the listings and resolves each row's owner. Output order: rows

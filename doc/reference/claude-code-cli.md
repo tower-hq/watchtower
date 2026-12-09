@@ -8,7 +8,9 @@ with that version (renaming and hooks passed with `--settings` on 2026-10-19), a
 [sending to a live session](#sending-a-prompt-to-a-background-session) with 2.1.336 on
 2026-12-04, and the permission dialog's hint row,
 [answering a question](#answering-a-question-through-an-attach) and sending to a session
-busy only with background work with 2.1.339 on 2026-12-08. Re-verify after upgrades.
+busy only with background work with 2.1.339 on 2026-12-08, and the prompt box of an attach,
+`claude --version` and the versioned `exe` with 2.1.340 on 2026-12-09. Re-verify after
+upgrades.
 
 This page collects the facts about Claude Code that Watchtower's design depends on. Each
 fact is marked:
@@ -49,7 +51,7 @@ Example accounts used throughout: `main` (command `claude`, config dir `~/.claud
 | Command | Behaviour | Source |
 |---|---|---|
 | `claude --bg [--name N] [--model M] [--permission-mode P] [--effort E] [--agent A] [--settings F] "task"` | Starts a background session in the current directory (the session's `cwd`). Prints `backgrounded · <id> · <name>` and hint lines on **stdout**; `Starting background service…`, printed first when the supervisor has to start, goes to **stderr**. In an untrusted folder it fails (exit 1, see [Permissions and trust](#permissions-and-trust)). An unknown `--model` name is **not** rejected: exit 0 and the normal `backgrounded` line, then the session ends in `state: failed`. | CLI help, verified |
-| `claude --version` | Prints `2.1.316 (Claude Code)` on stdout and exits 0. Starts no session. Used by the welcome window ([0048](../0048-first-run-welcome.md)). | verified (2.1.316) |
+| `claude --version` | Prints `2.1.316 (Claude Code)` on stdout and exits 0 (2.1.340: `2.1.340 (Claude Code)`, in about 10 ms). Starts no session. Used by the welcome window ([0048](../0048-first-run-welcome.md)); its first word is each account's installed build in `tower status --json` and for `tower send` ([0057](../0057-send-to-another-build.md)). | verified (2.1.316, 2.1.340) |
 | `claude --resume <sessionId> --bg ["prompt"]` | Continues a stopped session in the background under the **same id**. Prints on stderr e.g. `note: woke session 1a2b3c4d with its saved options (--name, --permission-mode, --model).`; the saved options are the flags given at the original dispatch (without `--permission-mode` there, the note lists only `(--name, --model)`; with `--settings` there, it lists `--settings` too and the hooks keep firing, 2.1.303). With a prompt, the prompt becomes the next turn. Without a prompt it exits 0, prints `backgrounded · <id> · <name> (idle — send a prompt to start)` on stdout, and the session sits idle and does not continue by itself (a `done` session keeps `state: done`, `status: idle`; one stopped mid-turn wakes `state: working`, `status: idle`; used by the hand-off without a prompt, [0033](../0033-hand-off-without-a-prompt.md)); a permission prompt pending before the stop is not shown again. If the session is already running, starts a copy under a new id and prints a `note:` line (wording in [Sending a prompt to a background session](#sending-a-prompt-to-a-background-session), 2.1.306). `--` before the prompt ends the options: a prompt starting with `-` is then taken as the prompt, and the session still wakes under its own id. On a stopped session, flags beyond `--bg` (e.g. `--name X`) or the short id in place of the full `sessionId` also start a copy instead of waking it; a prompt such as `"/rename X"` does not ([Renaming a session](#renaming-a-session), 2.1.303). | CLI help, verified (stopped case) |
 | `claude --resume <sessionId> "prompt"` (no `--bg`, in a terminal) | On a **live** background session: the prompt goes to that session under its own id (no copy), and the process then turns into `claude attach <id>` (same pid) and stays attached until closed. The prompt becomes the next turn on an idle session and is queued on a busy one or one waiting on a permission prompt. On a **stopped** background session it opens the conversation as a foreground interactive session instead (see [Sending a prompt to a background session](#sending-a-prompt-to-a-background-session)). Needs the folder it runs in to be trusted. | verified (2.1.336) |
 | `claude --resume` (no argument) | Opens the interactive session picker for the current folder (its worktree; background sessions marked `bg`). In the picker `Ctrl+A` shows every project on the machine, `Ctrl+W` every worktree of the repository, `Esc` leaves. Picking a conversation of a background session that is still running attaches to it (v2.1.285+); picking one of an unrelated project copies a `cd` and resume command to the clipboard instead of resuming. A conversation picked here starts in the permission mode a new session would, except plan mode. Picking an ended conversation opens it in the foreground; backgrounding it then starts a copy under a new session id (see [Attach and detach keys](#attach-and-detach-keys)). Used by `R` ([0019](../0019-resume-past-sessions.md)). | documented ([sessions](https://code.claude.com/docs/en/sessions)); ended case verified (2.1.303) |
@@ -744,9 +746,54 @@ session, paste and `Enter` queued the text the same way as above. While the prom
 it may show a dim suggestion (seen: `try again`, and the previous prompt; after prompts ending
 `OK`, `OK3`, `OK4`, it suggested the same prompt ending `OK5`); it is not text in the box.
 
+**The prompt box of an attach on 2.1.340** (verified 2026-12-09, Claude Code 2.1.340, WSL,
+`claude attach` in a tmux pane of 120 × 40, `TERM=xterm-256color`; captures in
+`tests/fixtures/send/`). Bottom-up:
+
+- a footer row (`⏵⏵ auto mode on (shift+tab to cycle) · ← 1 agent`, with `· esc to interrupt`
+  during a turn);
+- a rule of `─` alone, the full width;
+- the input rows: the first starts with `❯` followed by a **no-break space** (U+00A0), not a
+  space; continuation rows start with two spaces;
+- the top rule, `─…─ <session name> ─`, as wide.
+
+Earlier prompts in the conversation also start with `❯ `, but are not between the two rules. A
+dialog (permission prompt, question) takes the box's place.
+
+- Typed text (`hello there`) is drawn in the normal colour, not dim, with the cursor after it.
+- An empty box is `❯` and the no-break space; its dim placeholder or suggestion, when there is
+  one, starts at column 2 with the cursor there. During a turn the `❯` itself is dim.
+- With a text queued under a running turn (`❯ <text>` / `⎿  Queued · ctrl+x ctrl+s to send
+  now` in the conversation), the box shows `Press up to edit queued messages`, dim, the `❯` dim
+  too.
+- A three-line bracketed paste shows as three input rows before `Enter` (the second and third
+  indented two spaces).
+- A bracketed paste and `Enter` on an idle session started the turn: the listing showed
+  `working`/`busy` within about 0.5 s, and the session answered the pasted prompt. On a running
+  turn they queued it, as above, and it ran after the turn.
+
+**Another Claude Code build.** *Reported by a companion app, not reproduced here*: with the
+Claude Code 2.1.340 client and a background session that still ran 2.1.339, `claude --resume
+<sessionId> "text"` (no `--bg`) exited 1 with:
+
+> That session is running in the background (`<id>`). Your prompt was not sent to it: it runs
+> a different Claude Code build. Run `claude attach <id>` to open it, or `claude stop <id>`
+> first to resume it here. Add --fork-session to branch off a copy instead.
+
+`claude attach <id>` from the new build still reached that session, and typing into it worked.
+Why it could not be reproduced (2026-12-09, 2.1.340 installed): starting a session with an older
+version's binary (`~/.local/share/claude/versions/2.1.339 --bg …`) started the supervisor from
+the installed launcher (`~/.local/bin/claude daemon run --origin transient …`), and the
+session's worker ran the installed 2.1.340 (`/proc/<pid>/exe` →
+`~/.local/share/claude/versions/2.1.340`, command line `claude bg-spare --bg-spare <socket>`).
+So a session on an older build only exists after Claude Code updated itself while it ran.
+`tower send` types the text into an attach in that case
+([0057](../0057-send-to-another-build.md)).
+
 How Watchtower uses it: [0040](../0040-quick-reply.md) (the quick reply, `--bg`),
 [0055](../0055-answer-and-send.md) (`tower send`: `--bg` without a live process, without
-`--bg` in a headless PTY for a live idle or busy one).
+`--bg` in a headless PTY for a live idle or busy one), [0057](../0057-send-to-another-build.md)
+(a paste and `Enter` typed into an attach when `--resume` refuses a session on another build).
 
 ## `/clear` in a background session
 
@@ -797,10 +844,14 @@ Not run: `--all`, and `respawn` without an id, because they would restart the ow
 sessions. So it is not known whether `--all` wakes stopped sessions as `<id>` does, or what it
 reaches when two accounts share their lists.
 
-**Versions.** The listing has no version field. `claude daemon status` prints the supervisor's
-version and, as of 2.1.316, a count such as `2 from a different CLI version (most stay attachable
-and upgrade automatically once idle — exec runs never respawn)`, per account and not per session.
-That automatic upgrade was not observed here.
+**Versions.** The listing has no version field (still none on 2.1.340). `claude daemon status`
+prints the supervisor's version and, as of 2.1.316, a count such as `2 from a different CLI
+version (most stay attachable and upgrade automatically once idle — exec runs never respawn)`,
+per account and not per session. That automatic upgrade was not observed here. The worker's
+`/proc/<pid>/exe` is `~/.local/share/claude/versions/<version>` (2.1.340, 2026-12-09; Linux
+appends ` (deleted)` once an update removed that file), so its file name is the build the
+session runs; `tower status --json` reports it as `version`
+([0057](../0057-send-to-another-build.md)).
 
 How Watchtower uses it: [0047](../0047-tab-title-pinning-and-restart.md).
 
@@ -1276,6 +1327,7 @@ subscription; how Watchtower uses it: [0043](../0043-plan-usage-display.md).
 | `--resume <sessionId> --bg --name X` (stopped session) | stdout `backgrounded · <copy id> · X (idle — …)`; stderr `note: background session <id> keeps its own saved options, so the flags you passed started a copy as <copy id>. …` | not captured | verified (2.1.303) |
 | `/rename <name>` inside a session | `⎿  Session renamed to: <name>` | — | verified (2.1.303) |
 | `--resume <sessionId> "text"` (no `--bg`) from an untrusted folder, trust dialog declined | `Claude Code didn't start because this folder isn't trusted.` / `Run claude again and choose Yes, or run it in another folder.`; nothing sent | 0 | verified (2.1.336) |
+| `--resume <sessionId> "text"` (no `--bg`) on a live session that runs another build | `That session is running in the background (<id>). Your prompt was not sent to it: it runs a different Claude Code build. …` (stream not known) | 1 | reported by a companion app (2.1.340 client, 2.1.339 session), not reproduced |
 | `logs` on a stopped session | stderr `Couldn't read logs for <id> — job not found — it may have already exited`; empty stdout | 1 | verified |
 | `logs` with another account's command | `job not found` | not captured | verified (output) |
 
@@ -1285,6 +1337,9 @@ subscription; how Watchtower uses it: [0043](../0043-plan-usage-display.md).
   `respawn` of a session with a running background shell, and `respawn` when the installed binary
   really is newer ([Restarting a session](#restarting-a-session-claude-respawn)).
 - Whether a live session upgrades by itself once idle, as `claude daemon status` says.
+- `claude --resume` on a live session that runs another build: its message and exit code are
+  a companion app's report; no such session could be made here
+  ([Sending a prompt](#sending-a-prompt-to-a-background-session)).
 - Whether managed skills and workflows show in the `/` menu the way the docs suggest;
   tower does not offer them ([0042](../0042-slash-command-suggestions.md)). (claude.ai's
   synced skills: verified, see [Skills and custom commands](#skills-and-custom-commands-the--menu).)

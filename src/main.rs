@@ -167,7 +167,25 @@ fn status(json: bool) -> ExitCode {
     }
     // A running tower's usage probe is no session (doc/0043).
     let probes = watchtower::usage::ProbeFolder::for_config_dir(&dirs.config_dir);
-    let results = status::poll_all(&config.accounts, &watchtower::cli::CliRunner::new())
+    let runner = watchtower::cli::CliRunner::new();
+    // The JSON also has each account's installed build, asked right after
+    // its listing (doc/0057); tests of a debug build may ask for a longer
+    // bound.
+    let (results, installed) = if json {
+        let patience_var = if cfg!(debug_assertions) {
+            std::env::var_os(watchtower::answer::PATIENCE_VAR)
+        } else {
+            None
+        };
+        let patience = watchtower::answer::test_patience(patience_var.as_deref());
+        let versions = runner
+            .clone()
+            .with_timeout(watchtower::builds::VERSION_TIMEOUT * patience);
+        status::poll_with_builds(&config.accounts, &runner, &versions)
+    } else {
+        (status::poll_all(&config.accounts, &runner), Vec::new())
+    };
+    let results = results
         .into_iter()
         .map(|result| {
             result.map(|mut listing| {
@@ -181,6 +199,7 @@ fn status(json: bool) -> ExitCode {
         &source,
         &dirs.home,
         results,
+        &installed,
         &sidecar,
         &watchtower::merge::ProcEnviron,
         watchtower::sidecar::now_ms(),

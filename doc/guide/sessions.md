@@ -101,4 +101,6 @@ does not run. A terminal attached to the session elsewhere is disconnected.
 - Tower goes by id, with each session's own account's command, and never uses `respawn --all`.
 - A stopped session has nothing to restart: it runs the installed Claude Code when woken.
 - In the workspace the pane's terminal closes first, and comes back once the session is running.
-- Tower cannot tell you which sessions run an older version: the CLI does not say, per session.
+- The list does not show which sessions run an older version. `tower status --json` does: each
+  session's `version` (read from its process on Linux) and each account's installed one
+  ([0057](../0057-send-to-another-build.md)).

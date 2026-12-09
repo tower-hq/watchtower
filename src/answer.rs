@@ -329,6 +329,12 @@ impl Target {
     pub(crate) fn row(&self) -> &MergedSession {
         &self.polled.merged.sessions[self.index]
     }
+
+    /// The Claude Code build the row's live process runs, when known
+    /// (doc/0057).
+    pub(crate) fn build(&self) -> Option<&str> {
+        self.polled.merged.builds.get(self.index)?.as_deref()
+    }
 }
 
 /// Polls every account and finds `target`: refused (4) when it is not found,

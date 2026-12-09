@@ -1,6 +1,6 @@
 # 0055. `tower answer` and `tower send`: a session's permission prompt and next prompt from the command line
 
-- Status: Accepted · 2026-12-04 · the hint row found by `Esc to cancel` among its parts, 2026-12-08 · questions (`--choose`, `--text`), `kind` in `--show` and plan approval refused by [0056](0056-answer-questions.md) · `tower send` to a row busy only with background work confirmed as an idle one, 2026-12-08
+- Status: Accepted · 2026-12-04 · the hint row found by `Esc to cancel` among its parts, 2026-12-08 · questions (`--choose`, `--text`), `kind` in `--show` and plan approval refused by [0056](0056-answer-questions.md) · `tower send` to a row busy only with background work confirmed as an idle one, 2026-12-08 · `tower send` types into an attach when `--resume` refuses a session on another Claude Code build, with exit 6, by [0057](0057-send-to-another-build.md)
 - Related: [0001](0001-thin-wrapper-over-claude-cli.md), [0003](0003-accounts-and-session-ownership.md), [0007](0007-visual-only-attention.md), [0010](0010-orchestrator.md), [0014](0014-v1-scope.md), [0016](0016-do-not-change-claude-code-defaults.md), [0017](0017-ownership-evidence-rules.md), [0018](0018-account-groups-and-handoff-guard.md), [0025](0025-session-terminal-size-for-logs.md), [0040](0040-quick-reply.md), [0044](0044-orchestrator-starts-and-wakes-sessions.md), [0045](0045-workspace-style.md), [0053](0053-open-one-session.md), [CLI reference](reference/claude-code-cli.md#answering-a-permission-prompt-through-an-attach)
 - Amends: the non-goal "PTY handling" of [0014](0014-v1-scope.md) (a second, headless use of the PTY client); [0045](0045-workspace-style.md), whose PTY client and `vt100` screen these commands reuse without a pane; the `features` of `tower status --json` ([0010](0010-orchestrator.md), [0053](0053-open-one-session.md)), which gain `"answer"` and `"send"`
 
@@ -52,7 +52,9 @@ open`'s, with their code ([0044](0044-orchestrator-starts-and-wakes-sessions.md)
   several matches, owner unknown or another account, inside Claude Code, the folder
   gone); 5 the session is not in a state for it. Every non-zero exit is one line on
   stderr, except on `tower send`'s wake path, which prints what `tower wake` prints. Each
-  command takes about 15 s at most.
+  command takes about 15 s at most. *Amended by [0057](0057-send-to-another-build.md):*
+  `tower send` also exits 6 when the session runs another Claude Code build and tower typed
+  nothing, and takes about 30 s at most when it types into an attach.
 
 **`tower answer <id or name> (--option <n|yes|no> [--expect <text>] | --show)
 [--account <name>]`**
@@ -129,6 +131,11 @@ follows `wake --text`'s rules: trimmed, at most 100 KiB, no NUL, not blank (exit
     ([reference](reference/claude-code-cli.md#sending-a-prompt-to-a-background-session)).
   - Output: `sent to <id> · <name> under <account> · its next prompt` or `· queued after
     the current turn`.
+  - *Amended by [0057](0057-send-to-another-build.md):* when `--resume` ends refused because
+    the session runs another Claude Code build (its message on the screen, or a non-zero exit
+    while both builds are known and differ), tower types the text into an attach instead: one
+    bracketed paste and `Enter`, only while the prompt box is empty and no dialog shows,
+    confirmed from the screen and the listing. Exit 6 when it typed nothing.
 
 **Discovery.** `"answer"` and `"send"` join `status::FEATURES`. `tower --help` lists
 both under Commands, one line each; `tower answer --help` and `tower send --help` print
@@ -151,7 +158,8 @@ their usage.
 
 - **Typing the text into an attach as a bracketed paste.** It works on an idle session,
   but with a dialog open the keys go to the dialog: a digit in the text would choose an
-  option.
+  option. *[0057](0057-send-to-another-build.md) uses it only when `--resume` refuses a
+  session on another build, with the screen read for a dialog right before each key.*
 - **Pressing `Enter` to answer.** It chooses the highlighted option, which another
   attached client may have moved to "Yes, and always allow …".
 - **Allowing every option.** The other options write permission rules or change the

@@ -40,6 +40,26 @@ pub fn session_size(reader: &dyn TerminalReader, pid: Option<u32>) -> (u16, u16)
     size.unwrap_or(FALLBACK_SIZE)
 }
 
+/// How a client ended, as [`Headless::end`] tells it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClientEnd {
+    /// Its exit code; `None` when it could not start, was ended by a signal
+    /// or its folder was gone.
+    pub code: Option<i32>,
+    /// The screen's rows, read once it had ended, so they hold all it
+    /// printed.
+    pub rows: Vec<String>,
+    /// [`ending`]: how it ended and the last rows, on one line.
+    pub how: String,
+}
+
+impl ClientEnd {
+    /// Whether it exited with a code other than 0.
+    pub fn exited_non_zero(&self) -> bool {
+        self.code.is_some_and(|c| c != 0)
+    }
+}
+
 /// One client in a PTY, its screen and how it ended.
 pub struct Headless {
     embed: Embed,
@@ -93,6 +113,23 @@ impl Headless {
             self.ended = self.embed.take_event();
         }
         self.ended.as_ref()
+    }
+
+    /// How the client ended, once it has, with the screen it left: the end
+    /// is reported only after the last of its output was drawn.
+    pub fn end(&mut self) -> Option<ClientEnd> {
+        self.ended()?;
+        let rows = self.rows();
+        let event = self.ended.as_ref()?;
+        let code = match event {
+            ClientEvent::Exited { code, .. } => *code,
+            _ => None,
+        };
+        Some(ClientEnd {
+            code,
+            how: ending(event, &rows),
+            rows,
+        })
     }
 
     /// Hangs up the client and waits for it to be reaped.

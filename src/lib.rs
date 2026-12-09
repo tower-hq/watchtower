@@ -76,7 +76,8 @@
 //! - [`tui`]: the terminal runtime and event loop.
 //! - [`args`]: command-line arguments.
 //! - [`status`]: `tower status [--json]`, one merged snapshot without the
-//!   TUI (doc/0010).
+//!   TUI (doc/0010), with [`builds`], the Claude Code build of each session
+//!   and each account (doc/0057).
 //! - [`control`]: `tower dispatch` and `tower wake`, starting and waking
 //!   sessions from the command line (doc/0044).
 //! - [`wake`]: finding, checking and waking a session without a live
@@ -84,8 +85,10 @@
 //! - [`answer`] and [`send`]: `tower answer` and `tower send`, a session's
 //!   permission prompt answered and its next prompt sent from the command
 //!   line (doc/0055), with [`permission`], the dialog read from the screen,
-//!   [`question`], the question tool's dialog (doc/0056), and [`headless`],
-//!   the PTY client nobody sees.
+//!   [`question`], the question tool's dialog (doc/0056), [`headless`],
+//!   the PTY client nobody sees, and [`send_other_build`] with
+//!   [`promptbox`], the text typed into an attach of a session that runs
+//!   another Claude Code build (doc/0057).
 //! - [`subagents`]: the observe-only hooks passed to sessions tower starts,
 //!   `tower hook`, and the per-session subagent files it keeps (doc/0029).
 
@@ -99,6 +102,7 @@ pub mod answer_question;
 pub mod app;
 pub mod args;
 pub mod attach;
+pub mod builds;
 pub mod cli;
 pub mod commands;
 pub mod config;
@@ -124,11 +128,13 @@ pub mod paths;
 pub mod permission;
 pub mod poller;
 pub mod projects;
+pub mod promptbox;
 pub mod ptysize;
 pub mod question;
 pub mod rename;
 pub mod reply;
 pub mod send;
+pub mod send_other_build;
 pub mod settings;
 pub mod shell;
 pub mod sidecar;

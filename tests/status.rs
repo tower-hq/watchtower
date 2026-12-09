@@ -153,7 +153,10 @@ fn schema_fields_and_types() {
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let report = parse(&out);
     let top: Vec<&String> = report.as_object().unwrap().keys().collect();
-    assert_eq!(top, ["config", "errors", "features", "sessions"]);
+    assert_eq!(
+        top,
+        ["accounts", "config", "errors", "features", "sessions"]
+    );
     assert_eq!(report["errors"], json!([]));
     // What this tower can do, for a program that drives it (doc/0053).
     assert_eq!(
@@ -164,7 +167,17 @@ fn schema_fields_and_types() {
             "usage",
             "answer",
             "send",
-            "answer-question"
+            "answer-question",
+            "send-other-build"
+        ])
+    );
+    // Each account and its installed build (doc/0057): these fakes print a
+    // listing for `--version` too, which is no version.
+    assert_eq!(
+        report["accounts"],
+        json!([
+            { "account": "main", "accountCommand": "claude", "version": null },
+            { "account": "alt", "accountCommand": "claude-alt", "version": null }
         ])
     );
     let config_file = setup.config_dir().join("config.toml");
@@ -181,6 +194,7 @@ fn schema_fields_and_types() {
         "status",
         "waitingFor",
         "accountCommand",
+        "version",
     ];
     let nullable_numbers = ["pid", "startedAt", "lastChangeAt"];
     let groups = [
@@ -260,10 +274,12 @@ fn merged_across_two_accounts() {
         assert_eq!(got["account"], account, "{got}");
         assert_eq!(got["accountCommand"], command, "{got}");
     }
-    // Each account was listed once, with the listing arguments.
+    // Each account was listed once, with the listing arguments, then asked
+    // its version (doc/0057).
     for fake in &setup.fakes {
-        assert_eq!(fake.calls(), 1);
-        assert_eq!(fake.argv(), ["agents", "--json", "--all"]);
+        assert_eq!(fake.calls(), 2);
+        assert_eq!(fake.argv_of(1), ["agents", "--json", "--all"]);
+        assert_eq!(fake.argv_of(2), ["--version"]);
     }
 }
 
@@ -441,7 +457,9 @@ fn polls_run_in_parallel_without_claude_config_dir() {
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert_eq!(parse(&out)["errors"], json!([]));
     for fake in &setup.fakes {
+        // The listing, then `--version` (doc/0057).
         assert_eq!(fake.env_var_of(1, "CLAUDE_CONFIG_DIR"), None);
+        assert_eq!(fake.env_var_of(2, "CLAUDE_CONFIG_DIR"), None);
     }
     // Tower says it removed the variable.
     assert!(String::from_utf8_lossy(&out.stderr).contains("CLAUDE_CONFIG_DIR"));
@@ -776,7 +794,10 @@ fn status_has_no_usage_and_hides_the_probe_row() {
     }
     for fake in &setup.fakes {
         for argv in fake.all_argv() {
-            assert_eq!(argv, ["agents", "--json", "--all"]);
+            assert!(
+                argv == ["agents", "--json", "--all"] || argv == ["--version"],
+                "{argv:?}"
+            );
         }
     }
 }

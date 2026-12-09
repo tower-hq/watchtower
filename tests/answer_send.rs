@@ -1,7 +1,8 @@
 //! `tower answer` and `tower send` (doc/0055), as the real binary against a
 //! fake `claude`:
 //!
-//! - its `agents --json --all` prints a state file;
+//! - its `agents --json --all` prints a state file, and its `--version`
+//!   `2.1.340 (Claude Code)`;
 //! - its `attach <id>` draws a sanitized capture of the permission dialog
 //!   (`tests/fixtures/permission/`), reads keys from its terminal in raw mode,
 //!   records them, and on a digit replaces the state file and clears the
@@ -9,7 +10,13 @@
 //! - its `--resume <sessionId> [--bg] -- <text>` records its arguments and
 //!   replaces the state file; without `--bg` it draws a screen when one is
 //!   set (a queued text, the trust dialog) and stays, as the real one turns
-//!   into an attach.
+//!   into an attach. When a message is set, it prints that instead and exits
+//!   1, as the real one refuses a session that runs another Claude Code build
+//!   (doc/0057).
+//! - With screens set for a paste, `attach` is a prompt box
+//!   (`tests/fixtures/send/`): after a whole bracketed paste it draws the box
+//!   holding text, and on `CR` after that it replaces the state file and
+//!   draws the box after `Enter`. Digits are then text, not answers.
 //!
 //! Nothing here starts a real `claude`. The session rows have a pid no Linux
 //! reaches, so the session's size falls back to 50 × 200. Every run has a
@@ -88,15 +95,33 @@ impl Rig {
         let body = format!(
             r#"T='{t}'
 case "$1" in
+  --version) echo '2.1.340 (Claude Code)' ;;
   agents) cat "$T/state.json" ;;
   attach)
     stty raw -echo 2>/dev/null
     printf '\033[?1049h\033[H\033[2J'
     sed 's/$/\r/' "$T/screen.ansi"
+    E=$(printf '\033')
+    R=$(printf '\r')
+    pasted=
     while :; do
       k=$(dd bs=1 count=1 2>/dev/null)
       [ -z "$k" ] && exit 0
       printf '%s' "$k" >> "$T/keys"
+      if [ -f "$T/pasted.ansi" ]; then
+        if [ -n "$pasted" ] && [ "$k" = "$R" ]; then
+          [ -f "$T/after.json" ] && cp "$T/after.json" "$T/state.json.$$" && mv "$T/state.json.$$" "$T/state.json"
+          printf '\033[H\033[2J'
+          sed 's/$/\r/' "$T/entered.ansi"
+        fi
+        case "$(cat "$T/keys")" in
+          *"$E[201~")
+            pasted=1
+            printf '\033[H\033[2J'
+            sed 's/$/\r/' "$T/pasted.ansi" ;;
+        esac
+        continue
+      fi
       case "$k" in
         [0-9])
           [ -f "$T/after.json" ] && cp "$T/after.json" "$T/state.json.$$" && mv "$T/state.json.$$" "$T/state.json"
@@ -111,6 +136,10 @@ case "$1" in
       echo "backgrounded · {ID} · {NAME}"
       echo "note: woke session {ID} with its saved options (--name, --model)." >&2
       exit 0
+    fi
+    if [ -f "$T/resume-says" ]; then
+      cat "$T/resume-says"
+      exit 1
     fi
     stty raw -echo 2>/dev/null
     if [ -f "$T/resume.ansi" ]; then
@@ -165,6 +194,28 @@ esac"#
             self.home.path().join("screen.ansi"),
         )
         .unwrap();
+    }
+
+    /// The screen `attach` draws, from `tests/fixtures/send/`.
+    fn send_screen(&self, fixture: &str) {
+        self.screen(&format!("../send/{fixture}"));
+    }
+
+    /// Makes `attach` a prompt box that takes a paste: it draws `pasted`
+    /// after a whole bracketed paste, then `entered` on `CR`.
+    fn paste_screens(&self, pasted: &str, entered: &str) {
+        for (fixture, file) in [(pasted, "pasted.ansi"), (entered, "entered.ansi")] {
+            std::fs::copy(
+                fixture_path(&format!("send/{fixture}")),
+                self.home.path().join(file),
+            )
+            .unwrap();
+        }
+    }
+
+    /// What `--resume` without `--bg` prints before it exits 1.
+    fn resume_says(&self, text: &str) {
+        std::fs::write(self.home.path().join("resume-says"), text).unwrap();
     }
 
     /// The screen `--resume` without `--bg` draws.
@@ -870,4 +921,193 @@ fn send_refuses_a_folder_that_is_gone() {
     let err = refusal(&rig.run(&["send", ID, "--text", "hello"]), 4);
     assert!(err.contains("no longer exists"), "{err}");
     assert!(rig.calls().iter().all(|a| a[0] == "agents"));
+}
+
+// ---- a session on another Claude Code build (doc/0057) -----------------------
+
+/// What `claude --resume` says, as a companion app reported it for a session
+/// that runs another build; the id is the made-up one of these tests.
+const OTHER_BUILD: &str = "That session is running in the background (1a2b3c4d). Your prompt \
+                           was not sent to it: it runs a different Claude Code build. Run `claude \
+                           attach 1a2b3c4d` to open it, or `claude stop 1a2b3c4d` first to \
+                           resume it here. Add --fork-session to branch off a copy instead.";
+
+/// The bytes a terminal pastes `body` as (its line breaks already `CR`).
+fn pasted(body: &str) -> String {
+    format!("\x1b[200~{body}\x1b[201~")
+}
+
+fn attaches(rig: &Rig) -> Vec<Vec<String>> {
+    rig.calls()
+        .into_iter()
+        .filter(|a| a[0] == "attach")
+        .collect()
+}
+
+#[test]
+fn send_types_into_an_idle_session_on_another_build() {
+    let rig = Rig::new();
+    rig.state(&[row(ID, NAME, rig.cwd(), live("idle", "done", None))]);
+    rig.after(&[row(ID, NAME, rig.cwd(), live("busy", "working", None))]);
+    rig.resume_says(OTHER_BUILD);
+    rig.send_screen("idle-empty.ansi");
+    rig.paste_screens("multi-pasted.ansi", "after-pasted1.ansi");
+    let text = "Reply with only the number of lines\nline two\r\nline three";
+    let out = success(&rig.run(&["send", ID, "--text", text]));
+    assert_eq!(
+        out,
+        format!("sent to {ID} · {NAME} under main · its next prompt\n")
+    );
+    // `--resume` was refused first.
+    assert_eq!(rig.resume().0, ["--resume", SID, "--", text]);
+    // One paste, every line break a CR, then Enter alone.
+    assert_eq!(
+        rig.keys(),
+        format!(
+            "{}\r",
+            pasted("Reply with only the number of lines\rline two\rline three")
+        )
+    );
+    assert_eq!(
+        attaches(&rig),
+        vec![vec!["attach".to_owned(), ID.to_owned()]]
+    );
+}
+
+#[test]
+fn send_types_into_a_running_turn_on_another_build_and_sees_it_queued() {
+    let rig = Rig::new();
+    let busy = row(ID, NAME, rig.cwd(), live("busy", "working", None));
+    rig.state(std::slice::from_ref(&busy));
+    rig.after(&[busy]);
+    rig.resume_says(OTHER_BUILD);
+    rig.send_screen("busy-empty.ansi");
+    rig.paste_screens("typed.ansi", "busy-queued.ansi");
+    let out = success(&rig.run(&["send", ID, "--", "and then this"]));
+    assert_eq!(
+        out,
+        format!("sent to {ID} · {NAME} under main · queued after the current turn\n")
+    );
+    assert_eq!(rig.keys(), format!("{}\r", pasted("and then this")));
+}
+
+#[test]
+fn send_types_nothing_into_an_input_line_that_holds_text() {
+    let rig = Rig::new();
+    rig.state(&[row(ID, NAME, rig.cwd(), live("idle", "done", None))]);
+    rig.resume_says(OTHER_BUILD);
+    rig.send_screen("typed.ansi");
+    rig.paste_screens("typed.ansi", "after-pasted1.ansi");
+    let err = refusal(&rig.run(&["send", ID, "--text", "hello"]), 6);
+    assert!(err.contains("its input line already holds text"), "{err}");
+    assert!(err.contains("tower typed nothing"), "{err}");
+    // The builds as far as tower knows them: the fake rows' pid has no exe.
+    assert!(
+        err.contains("a different Claude Code build than the installed 2.1.340"),
+        "{err}"
+    );
+    assert!(
+        err.contains("when it is idle (`claude respawn 1a2b3c4d`)"),
+        "{err}"
+    );
+    assert_eq!(rig.keys(), "", "nothing typed");
+    assert_eq!(attaches(&rig).len(), 1);
+}
+
+#[test]
+fn send_types_nothing_while_a_dialog_shows_in_the_attach() {
+    let rig = Rig::new();
+    rig.state(&[row(ID, NAME, rig.cwd(), live("idle", "done", None))]);
+    rig.resume_says(OTHER_BUILD);
+    rig.screen("bash-wide.ansi");
+    rig.paste_screens("typed.ansi", "after-pasted1.ansi");
+    let err = refusal(&rig.run(&["send", ID, "--text", "hello"]), 5);
+    assert!(
+        err.contains(&format!(
+            "{NAME} is waiting on a permission prompt; answer it first"
+        )),
+        "{err}"
+    );
+    assert_eq!(rig.keys(), "", "nothing typed");
+}
+
+#[test]
+fn send_refuses_a_control_character_before_it_attaches() {
+    let rig = Rig::new();
+    rig.state(&[row(ID, NAME, rig.cwd(), live("idle", "done", None))]);
+    rig.resume_says(OTHER_BUILD);
+    rig.send_screen("idle-empty.ansi");
+    rig.paste_screens("typed.ansi", "after-pasted1.ansi");
+    let err = refusal(&rig.run(&["send", ID, "--text", "one\x1b[201~two"]), 6);
+    assert!(err.contains("control character (U+001B)"), "{err}");
+    assert!(attaches(&rig).is_empty(), "no attach");
+    assert_eq!(rig.keys(), "");
+}
+
+#[test]
+fn another_resume_failure_is_reported_as_before() {
+    let rig = Rig::new();
+    rig.state(&[row(ID, NAME, rig.cwd(), live("idle", "done", None))]);
+    rig.resume_says("Something else went wrong.\n");
+    rig.send_screen("idle-empty.ansi");
+    let err = refusal(&rig.run(&["send", ID, "--text", "hello"]), 1);
+    assert!(
+        err.contains(
+            "`claude --resume` ended before the session had the text: it exited with 1: \
+             Something else went wrong."
+        ),
+        "{err}"
+    );
+    assert!(attaches(&rig).is_empty(), "no attach");
+}
+
+/// Typed and entered, but the listing never shows a turn: not confirmed,
+/// and never typed twice. Waits for the confirmation's bound, so with less
+/// patience than the other tests (20 s).
+#[test]
+fn a_typed_text_the_listing_does_not_show_is_not_confirmed() {
+    let rig = Rig::new();
+    let idle = row(ID, NAME, rig.cwd(), live("idle", "done", None));
+    rig.state(std::slice::from_ref(&idle));
+    rig.after(&[idle]);
+    rig.resume_says(OTHER_BUILD);
+    rig.send_screen("idle-empty.ansi");
+    rig.paste_screens("typed.ansi", "after-pasted1.ansi");
+    let out = rig.run_with(
+        &["send", ID, "--text", "hello there"],
+        &[("TOWER_TEST_PATIENCE", "2")],
+    );
+    let err = refusal(&out, 1);
+    assert!(err.contains("it may have been sent"), "{err}");
+    assert!(err.contains("it did not start a turn"), "{err}");
+    assert_eq!(rig.keys(), format!("{}\r", pasted("hello there")));
+}
+
+#[test]
+fn status_reports_each_accounts_installed_build_and_the_feature() {
+    let rig = Rig::new();
+    rig.state(&[row(ID, NAME, rig.cwd(), live("idle", "done", None))]);
+    let report: Value = serde_json::from_str(&success(&rig.run(&["status", "--json"]))).unwrap();
+    assert_eq!(
+        report["accounts"],
+        serde_json::json!([{"account": "main", "accountCommand": "claude", "version": "2.1.340"}])
+    );
+    // A pid no Linux reaches has no exe to read.
+    let sessions = report["sessions"].as_array().unwrap();
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0]["version"], Value::Null);
+    assert!(
+        report["features"]
+            .as_array()
+            .unwrap()
+            .contains(&Value::from("send-other-build"))
+    );
+    // Without --json nothing asks the version.
+    let before = rig.calls().len();
+    success(&rig.run(&["status"]));
+    let after = rig.calls();
+    assert!(
+        after[before..].iter().all(|a| a[0] == "agents"),
+        "{after:?}"
+    );
 }
