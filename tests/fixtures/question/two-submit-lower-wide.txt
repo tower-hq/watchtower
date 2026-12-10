@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Haiku 5.5 · Claude Pro
+ ▝▝   ▝▝   /home/user/projects/demo-app
+
+
+❯ Use the AskUserQuestion tool once, with two questions. Question 1: header 'Colour', text 'Which colour do you
+  prefer?', options 'Red' and 'Blue', single choice. Question 2: header 'Fruit', text 'Which fruits do you like?',
+  options 'Apple', 'Pear' and 'Plum', multiSelect true. Then reply with the answers in one line.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Colour   Fruit   Submit
+
+  Colour:  Not answered
+  Fruit:   Not answered
+
+  ❯ 1. Submit answers
+    2. Cancel
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── ask-demo ─

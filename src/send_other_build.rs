@@ -657,6 +657,16 @@ mod tests {
             seen(&screen("question", "plan-wide.ansi")),
             Some(Seen::Dialog("plan approval"))
         );
+        // 2.1.341 writes the dialogs' hint rows in lowercase.
+        for (dir, name, what) in [
+            ("permission", "bash-lower-wide.ansi", "a permission prompt"),
+            ("question", "two-colour-lower-wide.ansi", "a question"),
+            ("question", "two-fruit-lower-wide.ansi", "a question"),
+            ("question", "two-submit-lower-wide.ansi", "a question"),
+            ("question", "plan-lower-wide.ansi", "plan approval"),
+        ] {
+            assert_eq!(seen(&screen(dir, name)), Some(Seen::Dialog(what)), "{name}");
+        }
     }
 
     #[test]

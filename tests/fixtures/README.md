@@ -126,6 +126,7 @@ session's `claude --resume <sessionId> "<text>"`.
 | `hook-narrow.txt` / `.ansi` | 60 × 20 | The same at 60 columns: hint `Tab to amend · Esc to cancel`. |
 | `bg-task-sent.txt` | 120 × 40 | **2.1.339**, auto mode: `claude --resume <sessionId> -- <text>` on a session listed `done`/`busy` because a background `sleep` outlived its turn: the text ran at once as the next turn (`● PONG`, then `· 1 shell still running`), nothing `Queued`. Session name `bg-demo1`, as long as the real one. |
 | `plain-wide.txt` | 120 × 40 | **2.1.339**, manual mode: a plain Bash prompt for `touch b.txt`, four options, no `Tip:` row, the hint ending with `Esc to cancel`. |
+| `bash-lower-wide.txt` / `.ansi` | 120 × 40 | **2.1.341**, default mode: a Bash prompt for `touch probe-file`, four options (Yes / always allow access … / switch to auto mode / No), no `Tip:` row, the hint row lowercase: `tab to amend · ctrl+x r to report unwanted prompt · esc to cancel`. |
 
 Sanitized: the folder is `/home/user/projects/demo-app/services/billing-api/workers/queue-jobs`,
 as long as the real one so every wrap stays where it was (the narrow wrap of option 2
@@ -139,6 +140,10 @@ manual`). Sanitized: the trusted scratch folder became
 `/home/user/projects/demo-app/services/payments-api/hooks-checks`, as long as the real
 one; the session names `hint-demo` and `hint-manual` were made up for the capture; the
 plan name in the banner was changed.
+
+The 2.1.341 file was captured 2026-12-10 with `claude attach` in a 120 × 40 tmux pane, saved
+with `capture-pane -p` and `-p -e`. Sanitized: the folder is `/home/user/projects/demo-app`,
+the plan label in the banner `Claude Pro`, the session name `perm-demo`.
 
 ### `question/` — the question tool's dialog and plan approval
 
@@ -159,11 +164,18 @@ terminal of its size.
 | `two-review-wide` | 120 × 40 | The review of another two-question dialog (Colour, Pet), both answered (`✔`), `Colour:  Green` typed. |
 | `multi-wide` | 120 × 40 | A lone multi-select question with its `Submit` row. |
 | `plan-wide`, `plan-narrow` | 120 × 40, 60 × 20 | Plan approval (`Ready to code?`); narrow, its hint wraps. |
+| `two-colour-lower-wide`, `two-fruit-lower-wide`, `two-submit-lower-wide` | 120 × 40 | **2.1.341**: a two-question dialog (Colour, single choice; Fruit, multi-select with its `Next` row) on its first tab, its second tab and its review with nothing answered. The hint rows are lowercase: `… · enter to select · esc to cancel`, `… · space to toggle · esc to cancel`. |
+| `plan-lower-wide` | 120 × 40 | **2.1.341**: plan approval, its hint row `ctrl+g to edit in VS Code · …<plan file>.md · esc to cancel`. |
 
 Sanitized as the 2.1.339 `permission/` files: the trusted scratch folder became
 `/home/user/projects/demo-app/services/payments-api/hooks-checks`, the plan name in the banner
 was changed, and the plan file's name carries the made-up `sessionId`
 `1a2b3c4d-0000-4000-8000-000000000000`. The session names were made up for the capture.
+
+The 2.1.341 files were captured 2026-12-10 with `claude attach` in a 120 × 40 tmux pane, saved
+as above. Sanitized: the folder is `/home/user/projects/demo-app`, the plan label in the banner `Claude Pro`, the session
+names `ask-demo` and `plan-demo`, and the plan file's name carries the made-up `sessionId`
+`1a2b3c4d-0000-4000-8000-000000000000`.
 
 ### `send/` — the prompt box of an attach
 

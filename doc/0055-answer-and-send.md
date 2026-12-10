@@ -1,6 +1,6 @@
 # 0055. `tower answer` and `tower send`: a session's permission prompt and next prompt from the command line
 
-- Status: Accepted · 2026-12-04 · the hint row found by `Esc to cancel` among its parts, 2026-12-08 · questions (`--choose`, `--text`), `kind` in `--show` and plan approval refused by [0056](0056-answer-questions.md) · `tower send` to a row busy only with background work confirmed as an idle one, 2026-12-08 · `tower send` types into an attach when `--resume` refuses a session on another Claude Code build, with exit 6, by [0057](0057-send-to-another-build.md)
+- Status: Accepted · 2026-12-04 · the hint row found by `Esc to cancel` among its parts, 2026-12-08 · `Esc to cancel` matched with ASCII case ignored, 2026-12-10 · questions (`--choose`, `--text`), `kind` in `--show` and plan approval refused by [0056](0056-answer-questions.md) · `tower send` to a row busy only with background work confirmed as an idle one, 2026-12-08 · `tower send` types into an attach when `--resume` refuses a session on another Claude Code build, with exit 6, by [0057](0057-send-to-another-build.md)
 - Related: [0001](0001-thin-wrapper-over-claude-cli.md), [0003](0003-accounts-and-session-ownership.md), [0007](0007-visual-only-attention.md), [0010](0010-orchestrator.md), [0014](0014-v1-scope.md), [0016](0016-do-not-change-claude-code-defaults.md), [0017](0017-ownership-evidence-rules.md), [0018](0018-account-groups-and-handoff-guard.md), [0025](0025-session-terminal-size-for-logs.md), [0040](0040-quick-reply.md), [0044](0044-orchestrator-starts-and-wakes-sessions.md), [0045](0045-workspace-style.md), [0053](0053-open-one-session.md), [CLI reference](reference/claude-code-cli.md#answering-a-permission-prompt-through-an-attach)
 - Amends: the non-goal "PTY handling" of [0014](0014-v1-scope.md) (a second, headless use of the PTY client); [0045](0045-workspace-style.md), whose PTY client and `vt100` screen these commands reuse without a pane; the `features` of `tower status --json` ([0010](0010-orchestrator.md), [0053](0053-open-one-session.md)), which gain `"answer"` and `"send"`
 
@@ -76,6 +76,14 @@ open`'s, with their code ([0044](0044-orchestrator-starts-and-wakes-sessions.md)
    ([reference](reference/claude-code-cli.md#answering-a-permission-prompt-through-an-attach));
    tower 0.7.3 found no prompt there. It must still be the row right above the bottom
    rule, so a line in the conversation that mentions it is not taken for the hint.
+   *Amended 2026-12-10:* that part is `Esc to cancel` with ASCII case ignored. Claude Code
+   2.1.341 writes the hint row in lowercase (`tab to amend · ctrl+x r to report unwanted
+   prompt · esc to cancel`), on a plain prompt and on one a hook asked for
+   ([reference](reference/claude-code-cli.md#answering-a-permission-prompt-through-an-attach));
+   tower 0.7.5 found no prompt there. The rest stands: the hint is the row right above the
+   bottom rule, with the numbered options and the question ending in `?` above it, and the
+   top rule bounds the dialog when it is on the screen; so a sentence in the conversation
+   is still not taken for a dialog.
 3. `--option` is a number, or `yes` / `no` in any case for the option labelled exactly
    `Yes` / `No`. **Only an option labelled exactly `Yes` or `No` is pressed**: any other
    is 5, `option 2 is "Yes, and always allow …"; tower answers only Yes or No (0016)`;

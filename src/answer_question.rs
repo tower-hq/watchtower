@@ -1034,4 +1034,69 @@ mod tests {
         assert_eq!(sim.state.borrow().active, 2, "back on the tab it showed");
         assert!(sim.keys().iter().all(|k| k == "\x1b[D" || k == "\x1b[C"));
     }
+
+    /// The three tabs of a real two-question dialog (2.1.341, its hint row
+    /// lowercase), switched by `←` / `→` as Claude Code does.
+    struct Captured {
+        tabs: Vec<Vec<Row>>,
+        active: RefCell<usize>,
+        keys: RefCell<Vec<String>>,
+    }
+
+    impl Term for Captured {
+        fn rows(&self) -> Vec<Row> {
+            self.tabs[*self.active.borrow()].clone()
+        }
+
+        fn send(&self, bytes: &[u8]) {
+            let mut active = self.active.borrow_mut();
+            match bytes {
+                RIGHT => *active = (*active + 1).min(self.tabs.len() - 1),
+                LEFT => *active = active.saturating_sub(1),
+                _ => {}
+            }
+            self.keys
+                .borrow_mut()
+                .push(String::from_utf8_lossy(bytes).into_owned());
+        }
+    }
+
+    #[test]
+    fn show_reads_the_tabs_of_a_real_dialog_and_goes_back() {
+        let term = Captured {
+            tabs: [
+                "two-colour-lower-wide.ansi",
+                "two-fruit-lower-wide.ansi",
+                "two-submit-lower-wide.ansi",
+            ]
+            .iter()
+            .map(|name| question::tests::screen(name, 40, 120))
+            .collect(),
+            // Parked on the review, as another client may leave it.
+            active: RefCell::new(2),
+            keys: RefCell::default(),
+        };
+        let first = question::parse(&term.rows()).expect("the review parses");
+        let shown = show(&term, &first, &clock()).unwrap();
+        let json = serde_json::to_value(&shown).unwrap();
+        assert_eq!(json.as_array().unwrap().len(), 2);
+        assert_eq!(json[0]["header"], "Colour");
+        assert_eq!(json[0]["question"], "Which colour do you prefer?");
+        assert_eq!(json[0]["multiSelect"], false);
+        assert_eq!(json[0]["options"][0]["label"], "Red");
+        assert_eq!(json[0]["options"][1]["label"], "Blue");
+        assert_eq!(json[0]["options"].as_array().unwrap().len(), 2);
+        assert_eq!(json[1]["header"], "Fruit");
+        assert_eq!(json[1]["question"], "Which fruits do you like?");
+        assert_eq!(json[1]["multiSelect"], true);
+        assert_eq!(json[1]["options"][2]["label"], "Plum");
+        assert_eq!(json[1]["options"].as_array().unwrap().len(), 3);
+        assert_eq!(*term.active.borrow(), 2, "back on the tab it showed");
+        assert!(
+            term.keys
+                .borrow()
+                .iter()
+                .all(|k| k == "\x1b[D" || k == "\x1b[C")
+        );
+    }
 }

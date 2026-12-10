@@ -707,6 +707,65 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn reads_the_tabs_and_the_review_of_2_1_341() {
+        // 2.1.341 writes the hint row in lowercase; nothing read here moved.
+        let d = parse(&wide("two-colour-lower-wide.ansi")).expect("a dialog");
+        let tabs = d.tabs.as_ref().unwrap();
+        assert_eq!(tabs.headers, ["Colour", "Fruit"]);
+        assert_eq!(tabs.answered, [false, false]);
+        assert_eq!(tabs.active, 0);
+        let q = d.question().unwrap();
+        assert_eq!(q.header, "Colour");
+        assert_eq!(q.question, "Which colour do you prefer?");
+        assert!(!q.multi_select);
+        assert_eq!(labels(q), vec![(1, "Red", "Red"), (2, "Blue", "Blue")]);
+        assert_eq!(q.other.number, 3);
+        assert_eq!(q.other.label, OTHER);
+        assert_eq!(q.highlight, Some(Spot::Option(1)));
+        assert_eq!(q.action, None);
+        assert!(q.untouched());
+
+        let d = parse(&wide("two-fruit-lower-wide.ansi")).expect("a dialog");
+        assert_eq!(d.active(), 1);
+        assert_eq!(d.count(), 2);
+        let q = d.question().unwrap();
+        assert_eq!(q.header, "Fruit");
+        assert_eq!(q.question, "Which fruits do you like?");
+        assert!(q.multi_select);
+        assert_eq!(
+            labels(q),
+            vec![
+                (1, "Apple", "Apple"),
+                (2, "Pear", "Pear"),
+                (3, "Plum", "Plum")
+            ]
+        );
+        assert!(q.options.iter().all(|c| c.checked == Some(false)));
+        assert_eq!(q.other.number, 4);
+        assert_eq!(q.other.label, OTHER);
+        assert_eq!(q.action.as_deref(), Some("Next"));
+        assert_eq!(q.highlight, Some(Spot::Option(1)));
+        assert!(q.untouched());
+
+        let d = parse(&wide("two-submit-lower-wide.ansi")).expect("a dialog");
+        let tabs = d.tabs.as_ref().unwrap();
+        assert!(tabs.on_review());
+        assert_eq!(tabs.headers, ["Colour", "Fruit"]);
+        assert_eq!(tabs.answered, [false, false]);
+        let View::Review(r) = &d.view else {
+            panic!("a review")
+        };
+        assert_eq!(
+            r.answers,
+            vec![
+                ("Colour".to_owned(), NOT_ANSWERED.to_owned()),
+                ("Fruit".to_owned(), NOT_ANSWERED.to_owned())
+            ]
+        );
+        assert_eq!(r.submit, Some(1));
+    }
+
+    #[test]
     fn reads_a_lone_multi_select_question_and_its_submit_row() {
         let d = parse(&wide("multi-wide.ansi")).expect("a dialog");
         let q = d.question().unwrap();
@@ -779,7 +838,9 @@ pub(crate) mod tests {
             "permission/bash-wide.txt",
             "permission/trust.txt",
             "permission/queued.txt",
+            "permission/bash-lower-wide.txt",
             "question/plan-wide.txt",
+            "question/plan-lower-wide.txt",
         ] {
             assert_eq!(parse(&plain(name)), None, "{name}");
         }
@@ -807,12 +868,21 @@ pub(crate) mod tests {
         };
         assert!(is_plan_approval(&text("plan-wide.txt")));
         assert!(is_plan_approval(&text("plan-narrow.txt")));
+        // 2.1.341: its hint row lowercase, the rest as on 2.1.339.
+        assert!(is_plan_approval(&text("plan-lower-wide.txt")));
         assert!(!is_plan_approval(&text("one-wide.txt")));
-        let bash = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("tests/fixtures/permission/plain-wide.txt"),
-        )
-        .unwrap();
-        assert!(!is_plan_approval(&bash.lines().collect::<Vec<_>>()));
+        assert!(!is_plan_approval(&text("two-colour-lower-wide.txt")));
+        for name in ["plain-wide.txt", "bash-lower-wide.txt"] {
+            let bash = std::fs::read_to_string(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("tests/fixtures/permission")
+                    .join(name),
+            )
+            .unwrap();
+            assert!(
+                !is_plan_approval(&bash.lines().collect::<Vec<_>>()),
+                "{name}"
+            );
+        }
     }
 }

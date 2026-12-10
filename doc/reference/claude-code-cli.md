@@ -9,8 +9,8 @@ with that version (renaming and hooks passed with `--settings` on 2026-10-19), a
 2026-12-04, and the permission dialog's hint row,
 [answering a question](#answering-a-question-through-an-attach) and sending to a session
 busy only with background work with 2.1.339 on 2026-12-08, and the prompt box of an attach,
-`claude --version` and the versioned `exe` with 2.1.340 on 2026-12-09. Re-verify after
-upgrades.
+`claude --version` and the versioned `exe` with 2.1.340 on 2026-12-09, and the dialogs'
+lowercase hint rows with 2.1.341 on 2026-12-10. Re-verify after upgrades.
 
 This page collects the facts about Claude Code that Watchtower's design depends on. Each
 fact is marked:
@@ -460,6 +460,23 @@ where it is in the row. The question tool's dialog has `Esc to cancel` among its
 parts too (`Enter to select · ↑/↓ to navigate · Esc to cancel`, 2.1.302), with options
 of another shape.
 
+**The hint row on 2.1.341** (verified 2026-12-10, WSL, `claude attach` in a 120 × 40 tmux
+pane). Every dialog writes its hint row in lowercase; the permission prompt's, still
+directly above the bottom rule, reads
+
+```
+ tab to amend · ctrl+x r to report unwanted prompt · esc to cancel
+```
+
+Seen on a Bash prompt in `default` mode (`touch probe-file`): the title `Bash command`, the
+description, the command between `╌` rules, `Do you want to proceed?` and the four options
+of 2.1.339 (`1. Yes`, `2. Yes, and always allow access to <folder> from this project`,
+`3. Yes, and switch to auto mode · …`, `4. No`), none of them changed case. Capture:
+`tests/fixtures/permission/bash-lower-wide.*`. A companion app reported the same hint row
+on a prompt a `PreToolUse` hook asked for in `auto` mode (`1. Yes` / `2. No`, the hook's
+reason in a `│ ` gutter, as on 2.1.339). So `Esc to cancel` is matched with ASCII case
+ignored; everything else about the row (one of its parts, right above the bottom rule) stays.
+
 **Keys** (verified):
 
 | Key | Result |
@@ -513,6 +530,11 @@ cancel`. Built with the hint matched among the row's parts, `tower answer <id> -
 read the hook's prompt (two options, the reason's rows in `lines`) at 20 × 60, `--option
 yes --expect "touch a.txt"` pressed `1` and the file was created, and `--option no` on the
 manual one pressed `4`; both rows then had no `waitingFor`.
+
+On 2.1.341 (2026-12-10) tower 0.7.5 found no prompt in the lowercase hint row above
+(`tower answer <id> --show`: "no permission prompt showed on its screen within 5 s", exit
+1), which it compared with `Esc to cancel` exactly. Its `--show` on a two-question dialog
+and its refusal of plan approval (exit 5) worked there: neither depends on the hint row.
 
 How Watchtower uses it: [0055](../0055-answer-and-send.md).
 
@@ -607,6 +629,21 @@ code?`, `Here is Claude's plan:`, the plan between `╌` rules, a `─` rule, th
 
 Options are indented three columns; the first two change the session's permission mode. At
 60 columns the hint wraps (`… · Esc to` / `cancel`). It was not answered.
+
+**On 2.1.341** (verified 2026-12-10, WSL, `claude attach` in a 120 × 40 tmux pane, one
+two-question dialog and plan approval). The hint rows are lowercase:
+
+| Dialog | Hint row |
+|---|---|
+| A single-choice tab, and the review | `↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel` |
+| A multi-select tab | `↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel` |
+| Plan approval | `ctrl+g to edit in <editor> · …<plan file>.md · esc to cancel` |
+
+Nothing else tower reads changed case: the tab row `Ask  Colour   Fruit   Submit`, the
+options, `Type something else`, `Next`, `Not answered`, `Submit answers`, `Cancel`, `Ready to
+code?`, `Would you like to proceed?` and `Tell Claude what to change`. The layout is 2.1.339's.
+Captures: `tests/fixtures/question/two-colour-lower-wide.*`, `two-fruit-lower-wide.*`,
+`two-submit-lower-wide.*` (the review, nothing answered) and `plan-lower-wide.*`.
 
 **Through tower** (2026-12-08, this tree): `tower answer <id> --show` read a lone question, a
 long one at 20 × 60 and a two-tab dialog parked on its review by another client (walking the

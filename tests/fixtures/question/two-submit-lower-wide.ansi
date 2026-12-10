@@ -1,0 +1,40 @@
+
+[31m ▐[40m▛███▛█[39m[49m   [1mClaude Code[0m[39m[49m [2m[37mv2.1.341[0m[39m[49m
+[31m▝▜[40m█████[49m█▀[39m  [2m[37mHaiku 5.5 · Claude Pro[0m[39m[49m
+[31m ▝▝   ▝▝ [39m  [2m[37m/home/user/projects/demo-app[0m[39m[49m
+
+
+[37m[40m❯ [97mUse the AskUserQuestion tool once, with two questions. Question 1: header 'Colour', text 'Which colour do you [39m
+  [97mprefer?', options 'Red' and 'Blue', single choice. Question 2: header 'Fruit', text 'Which fruits do you like?', [39m
+  [97moptions 'Apple', 'Pear' and 'Plum', multiSelect true. Then reply with the answers in one line.[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[49m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mAsk[0m[39m[49m  Colour   Fruit  [1;7m Submit [0m[39m[49m
+
+  [1mColour:[0m[39m[49m  [2m[37mNot answered[0m[39m[49m
+  [1mFruit:[0m[39m[49m   [2m[37mNot answered[0m[39m[49m
+
+  [97m❯[39m [2m[37m1. [0m[97m[49mSubmit answers[39m
+    [2m[37m2. [0m[39m[49mCancel
+
+  [2m[37m↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel[0m[39m[49m
+
+
+
+
+[37m───────────────────────────────────────────────────────────────────────────────────────────────────────────── ask-demo ─

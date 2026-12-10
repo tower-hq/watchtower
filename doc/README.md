@@ -81,7 +81,7 @@ How to install and use tower is in [`guide/`](guide/getting-started.md), linked 
 | 0051 | [macOS release downloads](0051-macos-release-downloads.md) | Accepted |
 | 0053 | [`tower open`: start tower on one session, and `--solo`](0053-open-one-session.md) | Accepted (`features` gains `send-other-build` by 0057) |
 | 0054 | [`tower usage`: each account's plan limits for a polling client](0054-usage-command.md) | Accepted |
-| 0055 | [`tower answer` and `tower send`: a session's permission prompt and next prompt from the command line](0055-answer-and-send.md) | Accepted (the hint row found by `Esc to cancel` among its parts, and `tower send` to a row busy only with background work, 2026-12-08; questions, `kind` and plan approval by 0056; typing into an attach for a session on another build, and exit 6, by 0057) |
+| 0055 | [`tower answer` and `tower send`: a session's permission prompt and next prompt from the command line](0055-answer-and-send.md) | Accepted (the hint row found by `Esc to cancel` among its parts, and `tower send` to a row busy only with background work, 2026-12-08; `Esc to cancel` matched with ASCII case ignored, 2026-12-10; questions, `kind` and plan approval by 0056; typing into an attach for a session on another build, and exit 6, by 0057) |
 | 0056 | [`tower answer` answers questions](0056-answer-questions.md) | Accepted |
 | 0057 | [`tower send` to a session that runs another Claude Code build](0057-send-to-another-build.md) | Accepted |
 

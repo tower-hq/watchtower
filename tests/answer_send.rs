@@ -559,6 +559,40 @@ fn answers_a_prompt_whose_hint_ends_with_esc_to_cancel() {
     assert_eq!(rig.keys(), "");
 }
 
+/// 2.1.341 writes the hint row in lowercase (`… · esc to cancel`); tower
+/// 0.7.5 found no prompt there.
+#[test]
+fn answers_a_prompt_whose_hint_is_lowercase() {
+    let rig = Rig::new();
+    rig.state(&[waiting(rig.cwd())]);
+    rig.after(&[row(ID, NAME, rig.cwd(), live("idle", "working", None))]);
+    rig.screen("bash-lower-wide.ansi");
+    let shown: Value = serde_json::from_str(&success(&rig.run(&["answer", ID, "--show"]))).unwrap();
+    assert_eq!(shown["kind"], "permission");
+    assert_eq!(shown["question"], "Do you want to proceed?");
+    assert_eq!(shown["cutOff"], false);
+    assert_eq!(shown["lines"][2], "touch probe-file");
+    let options = shown["options"].as_array().unwrap();
+    let pressable: Vec<bool> = options
+        .iter()
+        .map(|o| o["pressable"].as_bool().unwrap())
+        .collect();
+    assert_eq!(pressable, [true, false, false, true]);
+    assert_eq!(options[3]["label"], "No");
+    assert_eq!(rig.keys(), "", "--show presses nothing");
+
+    let out = success(&rig.run(&[
+        "answer",
+        ID,
+        "--option",
+        "no",
+        "--expect",
+        "touch probe-file",
+    ]));
+    assert_eq!(out, format!("answered {ID} · {NAME}: 4. No\n"));
+    assert_eq!(rig.keys(), "4", "the digit alone");
+}
+
 #[test]
 fn refuses_an_option_that_is_not_yes_or_no_or_not_shown() {
     let rig = Rig::new();
@@ -752,17 +786,23 @@ fn show_prints_a_question_with_its_kind() {
 
 #[test]
 fn plan_approval_is_refused_whatever_is_asked() {
-    let rig = Rig::new();
-    rig.state(&[waiting(rig.cwd())]);
-    question_screen(&rig, "plan-wide.ansi");
-    for args in [&["--show"][..], &["--option", "yes"], &["--option", "1"]] {
-        let mut all = vec!["answer", ID];
-        all.extend_from_slice(args);
-        let err = refusal(&rig.run(&all), 5);
-        assert!(err.contains("it waits on plan approval"), "{err}");
-        assert!(err.contains("(0016)"), "{err}");
+    // 2.1.339's, and 2.1.341's with its hint row lowercase.
+    for fixture in ["plan-wide.ansi", "plan-lower-wide.ansi"] {
+        let rig = Rig::new();
+        rig.state(&[waiting(rig.cwd())]);
+        question_screen(&rig, fixture);
+        for args in [&["--show"][..], &["--option", "yes"], &["--option", "1"]] {
+            let mut all = vec!["answer", ID];
+            all.extend_from_slice(args);
+            let err = refusal(&rig.run(&all), 5);
+            assert!(
+                err.contains("it waits on plan approval"),
+                "{fixture}: {err}"
+            );
+            assert!(err.contains("(0016)"), "{fixture}: {err}");
+        }
+        assert_eq!(rig.keys(), "", "{fixture}");
     }
-    assert_eq!(rig.keys(), "");
 }
 
 #[test]
