@@ -1845,7 +1845,7 @@ dependencies = [
 
 [[package]]
 name = "watchtower"
-version = "0.7.5"
+version = "0.7.6"
 dependencies = [
  "ct-codecs",
  "ed25519-compact",
